@@ -1,0 +1,91 @@
+name: Build & Release Trail TRPG
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run test suite
+        run: node --test tests/engine.test.mjs tests/balance.test.mjs tests/server.test.mjs tests/v12.test.mjs
+
+      - name: Build frontend (Vite + Svelte 5)
+        run: npm run build
+
+      - name: Read version & package release bundles
+        id: pkg
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="v${VERSION}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          mkdir -p release_out
+
+          # 1. Pre-built ready-to-run zip (includes client/dist for instant hot-update)
+          python3 - << PYEOF
+          import os, zipfile
+          version = "${VERSION}"
+          skip_ready = {'node_modules', 'data', '.git', 'release_out', 'updates'}
+          with zipfile.ZipFile(f'release_out/trail-trpg-v{version}-ready.zip', 'w', zipfile.ZIP_DEFLATED) as zf:
+              for dp, dns, fns in os.walk('.'):
+                  dns[:] = [d for d in dns if d not in skip_ready]
+                  for fn in fns:
+                      if fn.endswith('.zip') or fn.endswith('.log'):
+                          continue
+                      full = os.path.join(dp, fn)
+                      rel = os.path.relpath(full, '.')
+                      zf.write(full, arcname=os.path.join(f'trail-trpg-v{version}', rel))
+
+          skip_src = {'node_modules', 'dist', 'data', '.git', 'release_out', 'updates'}
+          with zipfile.ZipFile(f'release_out/trail-trpg-v{version}-src.zip', 'w', zipfile.ZIP_DEFLATED) as zf:
+              for dp, dns, fns in os.walk('.'):
+                  dns[:] = [d for d in dns if d not in skip_src]
+                  for fn in fns:
+                      if fn.endswith('.zip') or fn.endswith('.log'):
+                          continue
+                      full = os.path.join(dp, fn)
+                      rel = os.path.relpath(full, '.')
+                      zf.write(full, arcname=os.path.join(f'trail-trpg-v{version}', rel))
+          PYEOF
+
+          cat > release_out/latest.json << EOF
+          {
+            "version": "${VERSION}",
+            "tag": "${TAG}",
+            "repo": "${{ github.repository }}",
+            "readyAsset": "trail-trpg-v${VERSION}-ready.zip",
+            "srcAsset": "trail-trpg-v${VERSION}-src.zip"
+          }
+          EOF
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.pkg.outputs.tag }}
+          name: "星穹旅途 Trail TRPG ${{ steps.pkg.outputs.tag }}"
+          generate_release_notes: true
+          make_latest: true
+          files: |
+            release_out/trail-trpg-v${{ steps.pkg.outputs.version }}-ready.zip
+            release_out/trail-trpg-v${{ steps.pkg.outputs.version }}-src.zip
+            release_out/latest.json

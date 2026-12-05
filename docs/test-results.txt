@@ -1,0 +1,254 @@
+
+> trail-trpg-v11@11.3.0 test
+> node --test tests/*.test.mjs
+
+TAP version 13
+# Subtest: 真实 DM start_combat 指令接入事务分发；拒绝空遭遇和覆盖战斗
+ok 1 - 真实 DM start_combat 指令接入事务分发；拒绝空遭遇和覆盖战斗
+  ---
+  duration_ms: 33.60704
+  type: 'test'
+  ...
+# Subtest: 伤害为零不扣盾不扣血；过量伤害只记录实际 HP 损失
+ok 2 - 伤害为零不扣盾不扣血；过量伤害只记录实际 HP 损失
+  ---
+  duration_ms: 1.935576
+  type: 'test'
+  ...
+# Subtest: 减伤曲线单调且非零攻击不会因高防变成零；群攻收益次线性
+ok 3 - 减伤曲线单调且非零攻击不会因高防变成零；群攻收益次线性
+  ---
+  duration_ms: 0.789554
+  type: 'test'
+  ...
+# Subtest: 护盾受 50% HP 上限约束并同步角色；显式 DM 旧盾不被自动删除
+ok 4 - 护盾受 50% HP 上限约束并同步角色；显式 DM 旧盾不被自动删除
+  ---
+  duration_ms: 1.206725
+  type: 'test'
+  ...
+# Subtest: 降雨附着潮湿并触发蒸发；大风通过护盾伤害管线
+ok 5 - 降雨附着潮湿并触发蒸发；大风通过护盾伤害管线
+  ---
+  duration_ms: 1.720479
+  type: 'test'
+  ...
+# Subtest: 零削韧不削韧；击破/反应使用结构化标记且控制不能永久推条
+ok 6 - 零削韧不削韧；击破/反应使用结构化标记且控制不能永久推条
+  ---
+  duration_ms: 1.57161
+  type: 'test'
+  ...
+# Subtest: 相同状态刷新而非无限叠加；组合效果的实际护盾增量正确
+ok 7 - 相同状态刷新而非无限叠加；组合效果的实际护盾增量正确
+  ---
+  duration_ms: 1.719401
+  type: 'test'
+  ...
+# Subtest: 组合被动不会将友军 DoT 误作敌方目标；环境与中立单位不被群攻命中
+ok 8 - 组合被动不会将友军 DoT 误作敌方目标；环境与中立单位不被群攻命中
+  ---
+  duration_ms: 1.508411
+  type: 'test'
+  ...
+# Subtest: 草原核在融化等提前返回反应前引爆；同一群攻的扩散最多一波
+ok 9 - 草原核在融化等提前返回反应前引爆；同一群攻的扩散最多一波
+  ---
+  duration_ms: 1.317209
+  type: 'test'
+  ...
+# Subtest: AI 补丁与手工创建共享技能预算；整批非法补丁回滚
+ok 10 - AI 补丁与手工创建共享技能预算；整批非法补丁回滚
+  ---
+  duration_ms: 4.577464
+  type: 'test'
+  ...
+# Subtest: DM 修改角色上限、战斗护盾和位置时双方状态同步；重复 ID 回滚
+ok 11 - DM 修改角色上限、战斗护盾和位置时双方状态同步；重复 ID 回滚
+  ---
+  duration_ms: 2.71856
+  type: 'test'
+  ...
+# Subtest: 等待 DM 时不能继续执行战斗/物品；房主可读取持久化待裁定请求
+ok 12 - 等待 DM 时不能继续执行战斗/物品；房主可读取持久化待裁定请求
+  ---
+  duration_ms: 2.929392
+  type: 'test'
+  ...
+# Subtest: 战斗归档不包含环境轨；战后清理战斗护盾且不能重复结算
+ok 13 - 战斗归档不包含环境轨；战后清理战斗护盾且不能重复结算
+  ---
+  duration_ms: 2.540551
+  type: 'test'
+  ...
+# Subtest: 普通弱点攻击与 DoT 注入不会误触 One More；公共预警仍保护具体技能
+ok 14 - 普通弱点攻击与 DoT 注入不会误触 One More；公共预警仍保护具体技能
+  ---
+  duration_ms: 2.207505
+  type: 'test'
+  ...
+# Subtest: 日志达到长度上限后，时间线仍能按新消息 ID 捕获事件
+ok 15 - 日志达到长度上限后，时间线仍能按新消息 ID 捕获事件
+  ---
+  duration_ms: 3.330978
+  type: 'test'
+  ...
+# Subtest: 预设遭遇有三档难度，人数较多时增加敌方行动单位；自定义 DM 敌人不缩放
+ok 16 - 预设遭遇有三档难度，人数较多时增加敌方行动单位；自定义 DM 敌人不缩放
+  ---
+  duration_ms: 2.939259
+  type: 'test'
+  ...
+# Subtest: 原版三种规则池的技能体系均能通过新版统一技能校验
+ok 17 - 原版三种规则池的技能体系均能通过新版统一技能校验
+  ---
+  duration_ms: 1.296153
+  type: 'test'
+  ...
+# Subtest: P1 防御增益只计一次，护盾吸收与 HP 扣除独立计量
+ok 18 - P1 防御增益只计一次，护盾吸收与 HP 扣除独立计量
+  ---
+  duration_ms: 2.748682
+  type: 'test'
+  ...
+# Subtest: P1 保存技能保留 cost=0 / mult=0 / 召唤 / 削韧字段
+ok 19 - P1 保存技能保留 cost=0 / mult=0 / 召唤 / 削韧字段
+  ---
+  duration_ms: 6.108557
+  type: 'test'
+  ...
+# Subtest: P1 失败操作不会污染原状态与队友叠层
+ok 20 - P1 失败操作不会污染原状态与队友叠层
+  ---
+  duration_ms: 26.959925
+  type: 'test'
+  ...
+# Subtest: P0 One More 仅真实反应/击破触发，每主行动最多再动一次
+ok 21 - P0 One More 仅真实反应/击破触发，每主行动最多再动一次
+  ---
+  duration_ms: 4.834966
+  type: 'test'
+  ...
+# Subtest: P0 免费连锁公共预算包含追击与反击
+ok 22 - P0 免费连锁公共预算包含追击与反击
+  ---
+  duration_ms: 0.33641
+  type: 'test'
+  ...
+# Subtest: 反击架势施放时不造成伤害，受击后才零 AV 自动反击
+ok 23 - 反击架势施放时不造成伤害，受击后才零 AV 自动反击
+  ---
+  duration_ms: 9.867479
+  type: 'test'
+  ...
+# Subtest: 自然 1 强制大失败 / 自然 20 强制大成功
+ok 24 - 自然 1 强制大失败 / 自然 20 强制大成功
+  ---
+  duration_ms: 0.887165
+  type: 'test'
+  ...
+# Subtest: 视角过滤敌方意图/DM 设定/私密线索，感知或洞察解锁
+ok 25 - 视角过滤敌方意图/DM 设定/私密线索，感知或洞察解锁
+  ---
+  duration_ms: 2.400034
+  type: 'test'
+  ...
+# Subtest: 世界转移预览冲突、保留角色/剧情、目标初始角色模式
+ok 26 - 世界转移预览冲突、保留角色/剧情、目标初始角色模式
+  ---
+  duration_ms: 2.344561
+  type: 'test'
+  ...
+# Subtest: 提瓦特元素与星铁韧性混搭不映射属性
+ok 27 - 提瓦特元素与星铁韧性混搭不映射属性
+  ---
+  duration_ms: 1.357111
+  type: 'test'
+  ...
+# Subtest: 战役时钟满格进入 pendingEvents 与量子行囊每场景 1 次
+ok 28 - 战役时钟满格进入 pendingEvents 与量子行囊每场景 1 次
+  ---
+  duration_ms: 1.434807
+  type: 'test'
+  ...
+# Subtest: 轻装不再额外增加敏捷且仍降低 MP 成本
+ok 29 - 轻装不再额外增加敏捷且仍降低 MP 成本
+  ---
+  duration_ms: 0.395327
+  type: 'test'
+  ...
+# Subtest: 战斗动作进入主 storyLog，并产出有序事件，不重复写 combat.log
+ok 30 - 战斗动作进入主 storyLog，并产出有序事件，不重复写 combat.log
+  ---
+  duration_ms: 3.058114
+  type: 'test'
+  ...
+# Subtest: v9.1 存档兼容迁移：旧战斗日志归并 storyLog 且没有重复字段
+ok 31 - v9.1 存档兼容迁移：旧战斗日志归并 storyLog 且没有重复字段
+  ---
+  duration_ms: 1.032182
+  type: 'test'
+  ...
+# Subtest: 组合技能效果预算阻止 0MP 超大盾和非法数字
+ok 32 - 组合技能效果预算阻止 0MP 超大盾和非法数字
+  ---
+  duration_ms: 0.969937
+  type: 'test'
+  ...
+# Subtest: 单次战斗强撑起身有使用次数标记，不能反复发动
+ok 33 - 单次战斗强撑起身有使用次数标记，不能反复发动
+  ---
+  duration_ms: 1.577929
+  type: 'test'
+  ...
+# Subtest: HTTP: 普通成员不能获取 DM 锁、patch、AI 调用及管理指令
+ok 34 - HTTP: 普通成员不能获取 DM 锁、patch、AI 调用及管理指令
+  ---
+  duration_ms: 215.008967
+  type: 'test'
+  ...
+# Subtest: HTTP: 世界转场自动快照、保留角色，回滚可恢复世界与角色
+ok 35 - HTTP: 世界转场自动快照、保留角色，回滚可恢复世界与角色
+  ---
+  duration_ms: 193.793793
+  type: 'test'
+  ...
+# Subtest: HTTP: 世界转场拒绝越权和未知预设；重复提交版本冲突
+ok 36 - HTTP: 世界转场拒绝越权和未知预设；重复提交版本冲突
+  ---
+  duration_ms: 187.363223
+  type: 'test'
+  ...
+# Subtest: HTTP: 未批准申请的私密 reqId 不向普通成员广播或回传
+ok 37 - HTTP: 未批准申请的私密 reqId 不向普通成员广播或回传
+  ---
+  duration_ms: 190.414742
+  type: 'test'
+  ...
+# Subtest: HTTP + SSE: 世界目录/角色库更新对成员逐连接过滤隐藏字段
+ok 38 - HTTP + SSE: 世界目录/角色库更新对成员逐连接过滤隐藏字段
+  ---
+  duration_ms: 201.539826
+  type: 'test'
+  ...
+# Subtest: HTTP: 未授权本机连接默认不能自动领取房主会话
+ok 39 - HTTP: 未授权本机连接默认不能自动领取房主会话
+  ---
+  duration_ms: 91.592193
+  type: 'test'
+  ...
+# Subtest: HTTP: 两个管理员不可互相释放正在使用的 DM 锁
+ok 40 - HTTP: 两个管理员不可互相释放正在使用的 DM 锁
+  ---
+  duration_ms: 106.170587
+  type: 'test'
+  ...
+1..40
+# tests 40
+# suites 0
+# pass 40
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4578.050987

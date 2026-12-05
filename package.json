@@ -1,0 +1,33 @@
+{
+  "name": "trail-trpg-v12",
+  "version": "13.5.0",
+  "description": "星穹旅途 v11.3 · 多人 AI DM TRPG · 平衡、统一战斗入口、事务与难度分层",
+  "type": "module",
+  "scripts": {
+    "dev:server": "node server.mjs",
+    "dev:client": "vite client",
+    "build": "vite build client",
+    "start": "node server.mjs",
+    "serve": "bun server.mjs",
+    "prod": "bun run build && bun server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "serve:watch": "node scripts/serve-watch.mjs"
+  },
+  "dependencies": {
+    "dompurify": "^3.1.7",
+    "lucide-svelte": "^0.460.0",
+    "marked": "^14.1.4",
+    "svelte": "^5.1.12"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^4.0.4",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.47",
+    "tailwindcss": "^3.4.14",
+    "vite": "^5.4.10"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/OliverCWY/trail-trpg.git"
+  }
+}
