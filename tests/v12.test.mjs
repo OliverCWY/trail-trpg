@@ -382,3 +382,60 @@ test('v13.5 updater: semver compare works cleanly', async () => {
   assert.equal(isNewerVersion('13.5.0', '13.5.0'), false);
   assert.equal(isNewerVersion('13.4.9', '13.5.0'), false);
 });
+
+test('v13.6 migration: migrateDataDir backs up & migrates legacy saves, buff title fallback works', async () => {
+  const fsMod = await import('node:fs');
+  const osMod = await import('node:os');
+  const pathMod = await import('node:path');
+  const { migrateDataDir, CURRENT_SCHEMA_VERSION } = await import('../engine/migrate.mjs');
+  const { applyStatePatches, buildDmRulesPrompt } = await import('../engine/rules.mjs');
+  const { createDefaultCampaign } = await import('../engine/presets.mjs');
+
+  const tmp = fsMod.mkdtempSync(pathMod.join(osMod.tmpdir(), 'trail-mig-'));
+  try {
+    const legacy = createDefaultCampaign();
+    delete legacy.schemaVersion;
+    delete legacy.allowFreeEdit;
+    delete legacy.players[0].privateClues;
+    fsMod.writeFileSync(pathMod.join(tmp, 'campaign.json'), JSON.stringify(legacy));
+    fsMod.writeFileSync(pathMod.join(tmp, 'ai_config.json'), JSON.stringify({ apiUrl: 'http://x', model: 'm' }));
+
+    const res = migrateDataDir(tmp, { backupLabel: 'test-upgrade' });
+    assert.ok(res.backupDir && fsMod.existsSync(pathMod.join(res.backupDir, 'campaign.json')));
+    assert.ok(res.migratedFiles.includes('campaign.json'));
+    assert.ok(res.migratedFiles.includes('ai_config.json'));
+
+    const migrated = JSON.parse(fsMod.readFileSync(pathMod.join(tmp, 'campaign.json'), 'utf8'));
+    assert.equal(migrated.schemaVersion, CURRENT_SCHEMA_VERSION);
+    assert.ok(Array.isArray(migrated.players[0].privateClues));
+
+    // Buff title fallback + anti-monkey-paw prompt
+    const st = createDefaultCampaign();
+    const pRes = applyStatePatches(st, [{ op: 'push', path: `players.${st.players[0].id}.buffs`, value: { title: '毁灭星神降临', turns: 3 } }]);
+    assert.equal(pRes.ok, true);
+    assert.equal(st.players[0].buffs.at(-1).name, '毁灭星神降临');
+    assert.ok(buildDmRulesPrompt('hsr_combat', []).includes('禁止猴爪式削弱'));
+  } finally {
+    fsMod.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('v13.6 restart wipes DM memory: transitionWorld(keepPlayers=false) leaves zero llmHistory/summary/timeline/audit', async () => {
+  const { transitionWorld } = await import('../engine/worlds.mjs');
+  const { createDefaultCampaign, WORLD_PRESETS } = await import('../engine/presets.mjs');
+  const prev = createDefaultCampaign('hsr_combat');
+  prev.dmSnapshotSent = true;
+  prev.llmHistory = [{ role: 'user', content: 'old' }, { role: 'assistant', content: 'old reply' }];
+  prev.summaryPrefix = 'old summary';
+  prev.pendingTimeline = [{ time: '01:00', source: '玩家明目张胆改档', kind: 'diff', text: 'old cheat' }];
+  prev.pendingEvents = ['old event'];
+  prev._pendingAudit = { 'resources.补给': { baseline: 5, current: 99 } };
+
+  const { nextState } = transitionWorld(prev, Object.values(WORLD_PRESETS)[0], false);
+  assert.equal(nextState.llmHistory.length, 0);
+  assert.equal(nextState.summaryPrefix, '');
+  assert.equal(nextState.pendingTimeline.length, 0);
+  assert.equal(nextState.pendingEvents.length, 0);
+  assert.equal(nextState.dmSnapshotSent, false);
+  assert.deepEqual(nextState._pendingAudit, {});
+});

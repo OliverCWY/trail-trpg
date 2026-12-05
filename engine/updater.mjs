@@ -1,3 +1,4 @@
+import { backupDataDir, migrateDataDir } from './migrate.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -140,7 +141,7 @@ function copyOverlay(srcDir, dstDir, isRoot = true) {
   }
 }
 
-export async function applyZipUpdate(zipPath, appDir) {
+export async function applyZipUpdate(zipPath, appDir, { dataDir = '', currentVersion = '' } = {}) {
   if (!fs.existsSync(zipPath)) throw new Error(`找不到更新包文件：${zipPath}`);
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trail-trpg-upd-'));
   try {
@@ -149,11 +150,16 @@ export async function applyZipUpdate(zipPath, appDir) {
     if (!srcRoot) throw new Error('更新包结构无效：未找到 server.mjs 与 package.json');
     const newPkg = JSON.parse(fs.readFileSync(path.join(srcRoot, 'package.json'), 'utf8'));
     const hasDist = fs.existsSync(path.join(srcRoot, 'client', 'dist', 'index.html'));
+    const resolvedDataDir = dataDir || path.join(appDir, 'data');
+    const backupDir = backupDataDir(resolvedDataDir, `pre-update-v${currentVersion || 'old'}-to-v${newPkg.version || 'new'}`);
     copyOverlay(srcRoot, appDir, true);
+    const mig = migrateDataDir(resolvedDataDir);
     return {
       ok: true,
       newVersion: newPkg.version || '',
-      hasPrebuiltDist: hasDist
+      hasPrebuiltDist: hasDist,
+      backupDir,
+      migratedFiles: mig.migratedFiles || []
     };
   } finally {
     try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}

@@ -52,11 +52,14 @@
       const res = await reqJson('/api/update/apply', 'POST', payload);
       if (mode === 'download_only') {
         statusMsg = `✅ 更新包已下载至：${res.savedPath}（${Math.round((res.size || 0) / 1024)} KB）`;
-      } else if (res.restarting) {
-        statusMsg = `🚀 已覆盖更新至 v${res.newVersion || '新版'}，服务端正在自动重启，2.5 秒后自动刷新页面…`;
-        setTimeout(() => location.reload(), 2500);
       } else {
-        statusMsg = `✅ 已覆盖更新至 v${res.newVersion || '新版'}（已保留 data/ 存档与 node_modules）。请重启服务进程（或改用 npm run serve:watch 支持一键自动重启）。`;
+        const bakHint = res.backupDir ? '（已自动备份旧存档并完成数据迁移）' : '（已保留 data/ 存档与 node_modules）';
+        if (res.restarting) {
+          statusMsg = `🚀 已覆盖更新至 v${res.newVersion || '新版'}${bakHint}，服务端正在自动重启，2.5 秒后自动刷新页面…`;
+          setTimeout(() => location.reload(), 2500);
+        } else {
+          statusMsg = `✅ 已覆盖更新至 v${res.newVersion || '新版'}${bakHint}。请重启服务进程（或改用 npm run serve:watch 支持一键自动重启）。`;
+        }
       }
     } catch (e) {
       errMsg = e.message || '更新失败';

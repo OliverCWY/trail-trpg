@@ -20,11 +20,11 @@ import { currentCombatActor } from './engine/balance.mjs';
 import { executeCommand, validateCampaignState } from './engine/commands.mjs';
 import { previewWorldTransition, transitionWorld } from './engine/worlds.mjs';
 import { recordCombat } from './engine/events.mjs';
-import { migrateCampaignState } from './engine/migrate.mjs';
+import { migrateCampaignState, migrateDataDir } from './engine/migrate.mjs';
 import { checkGithubUpdate, downloadFileTo, applyZipUpdate, DEFAULT_UPDATE_REPO } from './engine/updater.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CURRENT_VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || '13.5.0'; } catch { return '13.5.0'; } })();
+const CURRENT_VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || '13.6.0'; } catch { return '13.6.0'; } })();
 let latestUpdateInfo = { ok: true, repo: DEFAULT_UPDATE_REPO, currentVersion: CURRENT_VERSION, latestVersion: CURRENT_VERSION, hasUpdate: false, checkedAt: 0 };
 const PORT = Number(process.env.PORT || 8080);
 
@@ -58,6 +58,10 @@ const MIME = {
 function readJson(p, fb) { try { if (fs.existsSync(p)) return JSON.parse(fs.readFileSync(p, 'utf-8')); } catch {} return fb; }
 function writeJson(p, d) { fs.writeFileSync(`${p}.tmp`, JSON.stringify(d, null, 2), 'utf-8'); fs.renameSync(`${p}.tmp`, p); }
 
+const startupMig = migrateDataDir(DATA_DIR);
+if (startupMig.migratedFiles.length) {
+  console.log(`📦 检测到旧版存档，已自动迁移至 v${CURRENT_VERSION}：${startupMig.migratedFiles.join('、')}`);
+}
 let roomState = migrateCampaignState(readJson(SAVE_PATH, createDefaultCampaign('teyvat_mondstadt')));
 if (!Array.isArray(roomState.mods)) roomState.mods = [];
 let roomVersion = Number(roomState.version) || 1;
@@ -206,7 +210,7 @@ function applyCommittedState(next, originSessionId = '', meta = {}) {
   validateCampaignState(next);
   // Record chronological unified-timeline entries ONLY after story has started (dmSnapshotSent === true).
   // Pre-game initial edits are folded cleanly into the initial YAML snapshot without diff noise.
-  const shouldTrackTimeline = meta.source !== 'dm_tool' && next?.dmSnapshotSent !== false && (roomState?.dmSnapshotSent === true || Boolean(roomState?.combat?.active) || Boolean(next?.combat?.active));
+  const shouldTrackTimeline = !['dm_tool', 'world_transition', 'world_rollback'].includes(meta.source) && next?.dmSnapshotSent !== false && (roomState?.dmSnapshotSent === true || Boolean(roomState?.combat?.active) || Boolean(next?.combat?.active));
   if (shouldTrackTimeline) {
     const newEntries = buildTimelineEntries(roomState, next, meta);
     if (newEntries.length) {
@@ -556,7 +560,7 @@ const server = http.createServer(async (req, res) => {
       try {
         if (mode === 'local_zip') {
           const zipPath = path.resolve(__dirname, String(b.localZipPath || '').trim());
-          const applied = await applyZipUpdate(zipPath, __dirname);
+          const applied = await applyZipUpdate(zipPath, __dirname, { dataDir: DATA_DIR, currentVersion: CURRENT_VERSION });
           const restarting = process.env.TRAIL_TRPG_SUPERVISED === '1';
           sendJson(res, 200, { ok: true, ...applied, restarting });
           if (restarting) setTimeout(() => process.exit(42), 400);
@@ -574,7 +578,7 @@ const server = http.createServer(async (req, res) => {
         if (mode === 'download_only') {
           return sendJson(res, 200, { ok: true, savedPath: dl.path, size: dl.size });
         }
-        const applied = await applyZipUpdate(dl.path, __dirname);
+        const applied = await applyZipUpdate(dl.path, __dirname, { dataDir: DATA_DIR, currentVersion: CURRENT_VERSION });
         const restarting = process.env.TRAIL_TRPG_SUPERVISED === '1';
         sendJson(res, 200, { ok: true, ...applied, savedPath: dl.path, restarting });
         if (restarting) setTimeout(() => process.exit(42), 400);
@@ -801,15 +805,23 @@ const server = http.createServer(async (req, res) => {
       if (!w) return sendJson(res, 404, { error: '世界预设不存在' });
       const { nextState, preview } = transitionWorld(roomState, w, b.keepPlayers !== false);
       const snapshotId = commitSnapshot();
-      if (roomState?.dmSnapshotSent) {
-        nextState.pendingTimeline = appendTimeline(roomState.pendingTimeline, [{
+      const keepPlayers = b.keepPlayers !== false;
+      if (keepPlayers && roomState?.dmSnapshotSent) {
+        nextState.pendingTimeline = [{
           time: new Date().toTimeString().slice(0, 5),
           source: '世界观变动',
           kind: 'world',
-          text: `加载/切换世界观模组：由【${roomState.world?.title || ''}(${roomState.rulesetId || ''})】切换为【${nextState.world?.title || ''}(${nextState.rulesetId || ''})】（${b.keepPlayers !== false ? '保留当前小队穿越' : '切换为新世界初始小队'}）`
-        }]);
-        nextState.dmSnapshotSent = false;
+          text: `小队穿越至新世界：由【${roomState.world?.title || ''}(${roomState.rulesetId || ''})】进入【${nextState.world?.title || ''}(${nextState.rulesetId || ''})】（保留当前小队与装备）`
+        }];
+      } else {
+        // Brand-new campaign / restart: completely wipe DM memory & timeline with zero carryover.
+        nextState.pendingTimeline = [];
+        nextState.pendingEvents = [];
+        nextState.llmHistory = [];
+        nextState.summaryPrefix = '';
+        nextState._pendingAudit = {};
       }
+      nextState.dmSnapshotSent = false;
       applyCommittedState(nextState, session.id, { source: 'world_transition', sourceLabel: '世界观变动' });
       return sendJson(res, 200, { ok: true, version: roomVersion, state: roomState, preview, snapshotId });
     }

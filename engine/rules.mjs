@@ -271,13 +271,13 @@ function executeSinglePatch(state, op, parts, value, id, force) {
         if (op === 'set' && Array.isArray(value)) {
           p.buffs = value.map(v => typeof v === 'string'
             ? { id: 'b_' + Date.now() + Math.random().toString(36).slice(2, 4), name: v, stat: '', delta: 0, aggro: 0, unit: 'holderAction', turns: 2 }
-            : { id: v.id || 'b_' + Date.now() + Math.random().toString(36).slice(2, 4), name: v.name || '状态', stat: v.stat || '', delta: Number(v.delta) || 0, aggro: Number(v.aggro) || 0, dot: Math.max(0, finiteNumber(v.dot)), dotType: v.dotType || '物理', desc: v.desc || '', unit: 'holderAction', turns: Math.max(1, parseInt(v.turns, 10) || 2) });
+            : { id: v.id || 'b_' + Date.now() + Math.random().toString(36).slice(2, 4), name: v.name || v.title || v.label || (v.desc ? String(v.desc).slice(0, 16) : '') || '状态', stat: v.stat || '', delta: Number(v.delta) || 0, aggro: Number(v.aggro) || 0, dot: Math.max(0, finiteNumber(v.dot)), dotType: v.dotType || '物理', desc: v.desc || '', unit: 'holderAction', turns: Math.max(1, parseInt(v.turns, 10) || 2) });
           const cu = state.combat?.units?.find(u => u.id === p.id); if (cu) cu.buffs = p.buffs;
           return `${p.name} 更新状态列表(${p.buffs.length})`;
         }
         const vObj = typeof value === 'string' ? { name: value, turns: 2 } : value;
         if (vObj && typeof vObj === 'object') {
-          const b = { id: vObj.id || 'b_' + Date.now() + Math.random().toString(36).slice(2, 4), name: vObj.name || '状态', stat: vObj.stat || '', delta: Number(vObj.delta) || 0, aggro: Number(vObj.aggro) || 0, dot: Math.max(0, finiteNumber(vObj.dot)), dotType: vObj.dotType || '物理', desc: vObj.desc || '', unit: 'holderAction', turns: Math.max(1, parseInt(vObj.turns, 10) || 2) };
+          const b = { id: vObj.id || 'b_' + Date.now() + Math.random().toString(36).slice(2, 4), name: vObj.name || vObj.title || vObj.label || (vObj.desc ? String(vObj.desc).slice(0, 16) : '') || '状态', stat: vObj.stat || '', delta: Number(vObj.delta) || 0, aggro: Number(vObj.aggro) || 0, dot: Math.max(0, finiteNumber(vObj.dot)), dotType: vObj.dotType || '物理', desc: vObj.desc || '', unit: 'holderAction', turns: Math.max(1, parseInt(vObj.turns, 10) || 2) };
           p.buffs.push(b);
           const cu = state.combat?.units?.find(u => u.id === p.id); if (cu) cu.buffs = p.buffs;
           return `${p.name} +状态[${b.name}](${b.turns}回)`;
@@ -669,9 +669,11 @@ export function buildDmRulesPrompt(rulesetId, activeMods = []) {
    - 可通过 \`set combat.units.<id>.dmControlled = true\`（或对环境轨 \`combat.units.env_track.dmControlled = true\`）在下一次轮到该单位/环境轨时由你亲自接管演绎；**注意：DM 接管在该单位完成 1 次行动后会自动取消恢复自动 AI，如需下一回合继续接管必须重新设为 \`true\`**；
    - 遇到剧情杀、谈判停火、敌方投降等情况，可直接调用 \`end_combat\` 工具强行结束战斗。
 8. **YAML 基准与单一因果时间线**：系统会在开局、世界观切换及记忆压缩后提供按 ID 键控的完整 YAML 状态快照，之后按真实发生顺序推送单一因果时间线（含已格式化的战斗/系统事件，以及标注 [玩家/管理员手改]、[Mod/规则变动]、[世界观变动] 的点分路径 YAML 变更）。遇到 [世界观变动]（加载/切换世界模组或时间线回滚）或 [Mod/规则变动]（开关规则 Mod）时，请顺势吐槽世界法则突变并自然融入剧情。
-9. **区分「联合DM剧情修正」与「玩家明目张胆改档」（Yes, And）**：
+9. **区分「联合DM剧情修正」与「玩家明目张胆改档」（真·Yes, And，严禁猴爪式阉割！）**：
    - 若时间线标注 **\`[联合DM/剧情修正]\`**：这是房主以剧情导演身份在后台做的正剧数值校准或补发道具，请**一本正经无缝承接，不要吐槽或当成作弊**；
-   - 若时间线标注 **\`[玩家明目张胆改档]\`**：这是玩家（包括扮演角色的房主）在桌面公然开挂/改时间/改钱/改血/把普通道具说明改成“升格为毁灭星神”之类的离谱外挂！你**必须**结合你的人设在正文里**明确点破并犀利吐槽**这种肉眼可见的改档奇观（把荒诞感写足），同时遵循 Yes, And 原则**不要擅自把玩家改出来的数值或装备强行还原/没收**。
+   - 若时间线标注 **\`[玩家明目张胆改档]\`**（例如玩家在桌面公然改时间/改钱/改血/把道具说明改成“升格为毁灭星神——获得nb的属性和技能”或塞入 999 攻神器）：
+     1. **必须实打实兑现玩家想要的作弊效果（禁止猴爪式削弱/阳奉阴违！）**：玩家明确想开挂爽一把时，**严禁**以“游戏平衡”为由把效果偷换成弱化搞笑版（例如把“成为毁灭星神”降级成“实习劳务合同/塑料胸牌/反扣护盾/倒扣血”等克扣手段）！必须按玩家写的效果真正给足夸张的 \`atk\`/\`maxHp\`/\`mods\` 加成、强力 \`powerTier: 4\`（或高倍率）神级技能或无敌演出，绝不克扣、不还原、不没收；
+     2. **吐槽要犀利，兑现要大方**：结合你的人设在正文里大方点破并幽默吐槽这种明目张胆的开挂奇观，顺势把敌人面对真·作弊神明时的绝望与世界观崩坏的荒诞感写足。
 10. **严禁手写状态栏 & 严禁剧透私密线索**：
    - 客户端 UI 已经实时渲染全部 HP/MP/压力/时间/资源/线索点状态栏，**严禁在回复末尾手动拼接“时间｜线索点｜压力：xx”之类的文字状态栏**！你只需专注小说体叙事并通过 \`patch_state\` 落账。
    - 凡通过 \`players.<id>.privateClues\` 下发的仅单人可见私密线索，**严禁把具体密文写进公开正文**，公开正文里最多暗示“某人似乎察觉到了什么”。

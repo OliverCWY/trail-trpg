@@ -38,6 +38,14 @@ export function transitionWorld(state, world, keepPlayers = true) {
   next.archivedCampaigns.push({ world: structuredClone(state.world), endedAt: new Date().toISOString(), notes: structuredClone(state.notes || []), battleCount: (state.battleHistory || []).length });
   const msg = { id: 'transition_' + Date.now(), sender: '世界转换', type: 'system', text: `🌌 已进入【${world.title}】。${keepPlayers ? '保留原有角色和历史。' : '已使用目标世界初始角色。'}旧战役已存档。`, time: '转场' };
   next.storyLog = keepPlayers ? [...(state.storyLog || []).slice(-420), msg] : [msg, { id: 'opening_' + Date.now(), sender: 'AI DM', type: 'dm', text: world.opening || '新的冒险开始。', time: '开局' }];
-  next.llmHistory = []; next.summaryPrefix = '';
+  next.llmHistory = [];
+  next.summaryPrefix = '';
+  next.pendingTimeline = [];
+  next.pendingEvents = [];
+  next.pendingExternalDiffs = [];
+  next._pendingAudit = {};
+  next.lastFailedDmPrompt = '';
+  next.lastDmStoryId = '';
+  next.dmSnapshotSent = false;
   return { nextState: next, preview };
 }
