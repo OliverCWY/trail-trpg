@@ -97,7 +97,7 @@
         </div>
       {/each}
     </div>
-    {#if app.isHost}<div class="flex gap-1 pt-2"><input bind:value={resKey} placeholder="新资源" class="inp min-w-0" /><input type="number" step="any" bind:value={resValue} class="inp w-16" /><button onclick={saveResource} class="rounded bg-indigo-600 px-2">添加</button></div>{/if}
+    {#if app.isHost}<div class="flex gap-1 pt-2"><input bind:value={resKey} placeholder="新资源" class="inp min-w-0" /><input type="number" step="any" bind:value={resValue} class="inp w-16" /><button title="添加资源" aria-label="添加资源" onclick={saveResource} class="inline-flex items-center justify-center rounded bg-indigo-600 hover:bg-indigo-500 px-2 text-white shrink-0"><svg viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"/></svg></button></div>{/if}
   </details>
 
   <details open class="rounded-xl bg-slate-900 border border-slate-800 p-3 space-y-2">
@@ -110,7 +110,7 @@
           {#if app.isHost}<div class="flex gap-2"><button onclick={() => dispatchAction('quest_progress', { id: q.id, delta: 1 })}>＋推进</button><button class="text-rose-300" onclick={() => dispatchAction('quest_remove', { id: q.id })}>删除</button></div>{/if}
         </div>
       {/each}
-      {#if app.isHost && (app.state.quests || []).filter(q => !q.done).length < 3}<div class="flex gap-1"><input bind:value={questName} class="inp" placeholder="新任务目标" /><button onclick={async () => { if (questName.trim() && await dispatchAction('quest_add', { title: questName })) questName = ''; }} class="px-2 bg-indigo-600 rounded">添加</button></div>{/if}
+      {#if app.isHost && (app.state.quests || []).filter(q => !q.done).length < 3}<div class="flex gap-1"><input bind:value={questName} class="inp" placeholder="新任务目标" /><button title="添加任务" aria-label="添加任务" onclick={async () => { if (questName.trim() && await dispatchAction('quest_add', { title: questName })) questName = ''; }} class="inline-flex items-center justify-center px-2 bg-indigo-600 hover:bg-indigo-500 rounded text-white shrink-0"><svg viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"/></svg></button></div>{/if}
     </div>
   </details>
 
@@ -126,7 +126,7 @@
       {/each}
       {#if app.isHost}
         <input bind:value={clockName} class="inp" placeholder="时钟名（如：守卫警戒）" />
-        <div class="flex gap-1"><input bind:value={clockEvent} class="inp" placeholder="满格触发事件" /><input type="number" min="2" max="12" bind:value={clockMax} class="inp w-16" /><button onclick={async () => { if (clockName.trim() && await dispatchAction('clock_add', { title: clockName, max: clockMax, event: clockEvent })) clockName = ''; }} class="px-2 bg-indigo-600 rounded">添加</button></div>
+        <div class="flex gap-1"><input bind:value={clockEvent} class="inp" placeholder="满格触发事件" /><input type="number" min="2" max="12" bind:value={clockMax} class="inp w-16" /><button title="添加危机时钟" aria-label="添加危机时钟" onclick={async () => { if (clockName.trim() && await dispatchAction('clock_add', { title: clockName, max: clockMax, event: clockEvent })) clockName = ''; }} class="inline-flex items-center justify-center px-2 bg-indigo-600 hover:bg-indigo-500 rounded text-white shrink-0"><svg viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"/></svg></button></div>
       {/if}
     </div>
   </details>
@@ -143,7 +143,7 @@
   <details class="rounded-xl bg-slate-900 border border-slate-800 p-3 space-y-2">
     <summary class="font-bold cursor-pointer">⏰ 定时事件</summary>
     {#each app.state.timedEvents || [] as te}<div class="text-[11px] py-1">{te.triggered ? '✅' : '⏰'} 第{te.triggerHour}h · {te.title}</div>{/each}
-    {#if app.isHost}<div class="space-y-1"><input bind:value={teTitle} class="inp" placeholder="事件标题" /><input type="number" step="any" bind:value={teHour} class="inp" placeholder="触发小时（支持小数）" /><input bind:value={teDesc} class="inp" placeholder="事件说明" /><button onclick={saveTimer} class="bg-indigo-600 px-2 py-1 rounded">＋添加定时事件</button></div>{/if}
+    {#if app.isHost}<div class="space-y-1"><input bind:value={teTitle} class="inp" placeholder="事件标题" /><input type="number" step="any" bind:value={teHour} class="inp" placeholder="触发小时（支持小数）" /><input bind:value={teDesc} class="inp" placeholder="事件说明" /><button title="添加定时事件" aria-label="添加定时事件" onclick={saveTimer} class="inline-flex items-center justify-center gap-1 bg-indigo-600 hover:bg-indigo-500 px-2.5 py-1 rounded text-white"><svg viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"/></svg><span>定时事件</span></button></div>{/if}
   </details>
 
   <details open class="rounded-xl bg-slate-900 border border-slate-800 p-3 space-y-2">
@@ -151,7 +151,7 @@
     <div class="pt-2 space-y-1">
       <button onclick={generateAdventureChronicle} disabled={!app.isHost || app.dmBusy} class="text-emerald-300 disabled:opacity-50">📰 生成冒险手记</button>
       <ul class="max-h-36 overflow-y-auto text-slate-400">{#each app.state.notes || [] as nt}<li>• {nt}</li>{/each}</ul>
-      {#if app.isHost}<div class="flex gap-1"><input bind:value={noteText} placeholder="添加纪事" class="inp" /><button onclick={async () => { if (noteText.trim() && await dispatchAction('add_note', { text: noteText })) noteText = ''; }} class="bg-indigo-600 px-2 rounded">添加</button></div>{/if}
+      {#if app.isHost}<div class="flex gap-1"><input bind:value={noteText} placeholder="添加纪事" class="inp" /><button title="添加世界纪事" aria-label="添加世界纪事" onclick={async () => { if (noteText.trim() && await dispatchAction('add_note', { text: noteText })) noteText = ''; }} class="inline-flex items-center justify-center bg-indigo-600 hover:bg-indigo-500 px-2 rounded text-white shrink-0"><svg viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"/></svg></button></div>{/if}
     </div>
   </details>
 

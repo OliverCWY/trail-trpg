@@ -1,4 +1,4 @@
-import { makeDemoEncounter } from './encounters.mjs';
+import { makeDemoEncounter, resolveEnemyFromTemplate } from './encounters.mjs';
 import { STAT_NAMES } from './presets.mjs';
 import { getRuleset, getCombatRules } from './rulesets.mjs';
 import { recordCombat, consumeFreeChain, emitCombatEvent } from './events.mjs';
@@ -136,14 +136,15 @@ export function startCombatState(state, enemies = [], playerPositions = {}, reas
       stacks: Number(p.stacks) || 0,
       atk: getEffectiveAtk(p), def: getEffectiveDef(p),
       spd, pos: p.pos || '近身', aura: '', buffs: p.buffs || [],
-      guardingId: '', counterReady: false, chainCount: 0, isExtraTurn: false,
+      guardingId: '', counterReady: false, counterCharges: 0, chainCount: 0, isExtraTurn: false,
       av: actionAv(state,spd, 0.9)
     });
   }
-  enemies.forEach((e, idx) => {
-    const spd = clamp(finiteNumber(e.spd, 98), BALANCE.speedMin, BALANCE.speedMax);
+  enemies.forEach((rawEnemy, idx) => {
+    const e = resolveEnemyFromTemplate(rawEnemy);
+    const tier = e.tier;
+    const spd = clamp(finiteNumber(e.spd, 110), BALANCE.speedMin, BALANCE.speedMax);
     const maxHp = Math.max(10, Math.round(finiteNumber(e.hp, 60)));
-    const tier = e.tier || ((Number(e.hp) || 60) >= 140 ? 'boss' : (Number(e.hp) || 60) >= 85 ? 'elite' : 'normal');
     const elList = Array.isArray(e.elements) && e.elements.length
       ? e.elements.slice(0, 2).map(x => String(x || '物理'))
       : (e.element ? [String(e.element)] : ['物理']);
@@ -223,7 +224,7 @@ function tickUnitBuffsAndDots(state, u) {
     if (b.turns <= 0) {
       recordCombat(state, `⏳ ${u.name} 的状态【${b.name}】已结束。`);
       list.splice(i, 1);
-      if (b.name === '⚔️反击架势') u.counterReady = false;
+      if (b.name === '⚔️反击架势') { u.counterReady = false; u.counterCharges = 0; }
     }
   }
   if (u.isPlayer) u.buffs = list;
@@ -245,7 +246,7 @@ function finishCombat(state, phase, title) {
   state.combat.resultTitle = title;
   for (const u of state.combat.units.filter(u => u.isPlayer)) {
     const p = state.players.find(p => p.id === u.id);
-    if (p) { u.shield = p.shield = 0; u.counterReady = false; u.guardingId = ''; p.stacks = u.stacks = 0; p.buffs = (p.buffs || []).filter(b => b.kind !== 'combat' && !['防御闪避','口头嘲讽','⚔️反击架势'].includes(b.name)); u.buffs = p.buffs; }
+    if (p) { u.shield = p.shield = 0; u.counterReady = false; u.counterCharges = 0; u.guardingId = ''; p.stacks = u.stacks = 0; p.buffs = (p.buffs || []).filter(b => b.kind !== 'combat' && !['防御闪避','口头嘲讽','⚔️反击架势'].includes(b.name)); u.buffs = p.buffs; }
   }
   const elapsedAv = Number(state.combat.elapsedAv) || 0;
   const mins = elapsedAv > 0
@@ -425,7 +426,7 @@ export function advanceCombatQueue(state) {
       recordCombat(state, `🔄 ${actor.name} 恢复了韧性条！`);
     }
 
-    const alivePlayers = state.combat.units.filter(u => (u.isPlayer || u.faction === 'ally') && !u.isSummon && !u.isFate && !u.isEnv && u.hp > 0);
+    const alivePlayers = state.combat.units.filter(u => (u.isPlayer || u.faction === 'ally' || u.isSummon) && !u.isFate && !u.isEnv && u.hp > 0);
     if (!alivePlayers.length) { checkCombatEnd(state); return; }
 
     const intent = actor.nextIntent || { type: 'attack' };
@@ -458,11 +459,21 @@ export function advanceCombatQueue(state) {
       const elTag = dmgType && dmgType !== '物理' ? `[${dmgType}]` : '';
       recordCombat(state, `${labelPrefix}${elTag} ${actualTarget.name}${guardTag}，护盾吸收 ${r.shieldAbsorbed}，HP -${r.hpLost}${elNote}！(余 ${actualTarget.hp}/${actualTarget.maxHp})`);
       if (r.hpLost > 0) applyStressIfMod(state, actualTarget, r.hpLost >= 18 ? 18 : 8);
+      if (actualTarget.isSummon && actualTarget.hp <= 0) {
+        recordCombat(state, `💥 召唤物【${actualTarget.name}】被击毁退场！`);
+      }
 
-      // HSR Counter Archetype (零 AV 自动反击!)
-      if (actualTarget.counterReady && actualTarget.hp > 0 && actor.hp > 0 && consumeFreeChain(state, 'counter')) {
+      // HSR Counter Archetype (零 AV 自动反击，限定次数!)
+      if (actualTarget.counterReady && (actualTarget.counterCharges ?? 1) > 0 && actualTarget.hp > 0 && actor.hp > 0 && consumeFreeChain(state, 'counter')) {
+        actualTarget.counterCharges = Math.max(0, (actualTarget.counterCharges ?? 1) - 1);
         const cDmg = resolveDamage({ state, source: actualTarget, target: actor, rawAmount: Math.round(actualTarget.atk * 1.1), damageType: '物理', canCrit: true });
-        recordCombat(state, `⚔️【零 AV 反击】${actualTarget.name} 借势反击 ${actor.name}，护盾 ${cDmg.shieldAbsorbed}，HP -${cDmg.hpLost}！`);
+        const remNote = actualTarget.counterCharges > 0 ? `（余 ${actualTarget.counterCharges} 次）` : '（反击次数已耗尽）';
+        recordCombat(state, `⚔️【零 AV 反击】${actualTarget.name} 借势反击 ${actor.name}，护盾 ${cDmg.shieldAbsorbed}，HP -${cDmg.hpLost}${remNote}！`);
+        if (actualTarget.counterCharges <= 0) {
+          actualTarget.counterReady = false;
+          const cp = state.players.find(x => x.id === actualTarget.id);
+          if (cp) { cp.buffs = (cp.buffs || []).filter(b => b.name !== '⚔️反击架势'); actualTarget.buffs = cp.buffs; }
+        }
         triggerSkillPassives(state, 'onCounter', { actor: actualTarget, target: actor });
       }
     };
@@ -489,9 +500,16 @@ export function advanceCombatQueue(state) {
       const dodge = Math.max(5, Math.min(40, 8 + (pObj ? getEffectiveStatMod(pObj, '敏捷') : 0) * 5));
       if (Math.random() * 100 < dodge) {
         recordCombat(state, `💨 ${actor.name} 攻击 ${target.name}，被灵巧闪避！`);
-        if (target.counterReady && target.hp > 0 && actor.hp > 0 && consumeFreeChain(state, 'counter')) {
+        if (target.counterReady && (target.counterCharges ?? 1) > 0 && target.hp > 0 && actor.hp > 0 && consumeFreeChain(state, 'counter')) {
+          target.counterCharges = Math.max(0, (target.counterCharges ?? 1) - 1);
           const cDmg = resolveDamage({ state, source: target, target: actor, rawAmount: Math.round(target.atk * 1.1), damageType: '物理', canCrit: true });
-          recordCombat(state, `⚔️【闪避反击】${target.name} 借势反击 ${actor.name}，护盾 ${cDmg.shieldAbsorbed}，HP -${cDmg.hpLost}！`);
+          const remNote = target.counterCharges > 0 ? `（余 ${target.counterCharges} 次）` : '（反击次数已耗尽）';
+          recordCombat(state, `⚔️【闪避反击】${target.name} 借势反击 ${actor.name}，护盾 ${cDmg.shieldAbsorbed}，HP -${cDmg.hpLost}${remNote}！`);
+          if (target.counterCharges <= 0) {
+            target.counterReady = false;
+            const cp = state.players.find(x => x.id === target.id);
+            if (cp) { cp.buffs = (cp.buffs || []).filter(b => b.name !== '⚔️反击架势'); target.buffs = cp.buffs; }
+          }
           triggerSkillPassives(state, 'onCounter', { actor: target, target: actor });
         }
       } else handleSingleHit(target, Math.round(actor.atk * (0.9 + Math.random() * 0.2)), pickEnemyDamageElement(), `💢 ${actor.name} 袭击`);
@@ -998,7 +1016,8 @@ export function applyServerAction(state, action) {
         if (isStackBurst) { p.stacks = 0; actor.stacks = 0; }
         actionCost = clamp(finiteNumber(sk.actionCost, 1.1), 0.8, 1.6);
 
-        // Dual-track Forced Taunt
+        // Dual-track Forced Taunt & Explicit Shield Value
+        let grantedShieldText = '';
         if (sk.tauntForce === 'all' || sk.tauntForce === 'single') {
           const lockTargets = sk.tauntForce === 'all' ? enemies : (targetEnemy ? [targetEnemy] : []);
           for (const e of lockTargets) {
@@ -1006,8 +1025,15 @@ export function applyServerAction(state, action) {
             e.buffs = e.buffs.filter(b => b.kind !== 'fixate');
             e.buffs.push({ id: 'fix_' + Date.now(), kind: 'fixate', targetId: p.id, name: `🔒锁定:${p.name}`, turns: 2 });
           }
-          const sh = 14 + Math.max(0, chaBonus) * 3;
-          grantShield(state, actor, sh);
+          const baseSh = Number(sk.shieldVal) > 0 ? Number(sk.shieldVal) + Math.max(0, chaBonus) * 2 : (14 + Math.max(0, chaBonus) * 3);
+          const sh = grantShield(state, actor, baseSh);
+          emitCombatEvent(state, { kind: 'shield', actorId: actor.id, targetId: actor.id, shieldGained: sh, text: `${sk.name} +${sh} 护盾` });
+          grantedShieldText = ` 🛡️+${sh}护盾`;
+        } else if (Number(sk.shieldVal) > 0 && sk.archetype !== '反击' && !(Array.isArray(sk.effects) && sk.effects.length)) {
+          const baseSh = Number(sk.shieldVal) + Math.max(0, chaBonus) * 2;
+          const sh = grantShield(state, actor, baseSh);
+          emitCombatEvent(state, { kind: 'shield', actorId: actor.id, targetId: actor.id, shieldGained: sh, text: `${sk.name} +${sh} 护盾` });
+          grantedShieldText = ` 🛡️+${sh}护盾`;
         }
 
         // New composable skills take precedence; unchanged legacy skills retain their original semantics.
@@ -1022,25 +1048,29 @@ export function applyServerAction(state, action) {
           const moved = advanceAction(state, ally, baseAv(state, ally) * BALANCE.advanceFraction);
           recordCombat(state, `⏩【协同行动】${p.name} 施放【${sk.name}】(-${mpCost}MP)，令 **${ally.name}** 提前 ${moved} AV！`);
         } else if (sk.archetype === '反击') {
+          const charges = Math.max(1, Number(sk.counterCharges) || 2);
           actor.counterReady = true;
-          const sh = grantShield(state, actor, Math.max(6, Math.round(effAtk * 0.65)));
+          actor.counterCharges = charges;
+          const baseSh = Number(sk.shieldVal) > 0 ? Number(sk.shieldVal) : Math.max(6, Math.round(effAtk * 0.65));
+          const sh = grantShield(state, actor, baseSh);
           upsertStatus(p, { id: 'b_cnt_' + Date.now(), name: '⚔️反击架势', stat: 'def', delta: 2, aggro: 90, turns: 2 });
           actor.buffs = p.buffs;
           emitCombatEvent(state, { kind: 'shield', actorId: actor.id, targetId: actor.id, shieldGained: sh, text: `反击架势 +${sh} 护盾` });
-          recordCombat(state, `⚔️【反击架势】${p.name} 施放【${sk.name}】(-${mpCost}MP)，受击时将零 AV 自动反击！`);
+          recordCombat(state, `⚔️【反击架势】${p.name} 施放【${sk.name}】(-${mpCost}MP)，获 +${sh} 护盾，受击时零 AV 自动反击（最多 ${charges} 次）！`);
         } else if (sk.archetype === '召唤') {
           const sumId = `sum_${p.id}`;
+          const sumMaxHp = Math.max(30, Math.round(p.maxHp * 0.45));
           state.combat.units = state.combat.units.filter(u => u.id !== sumId);
           state.combat.units.push({
             id: sumId, name: sk.summonName || `${p.name}的召唤物`, avatar: '🤖',
-            isPlayer: false, isSummon: true, isFate: false, ownerId: p.id,
-            hp: 999, maxHp: 999, atk: Math.round(effAtk * BALANCE.summonMult), def: 10, spd: 115,
+            isPlayer: false, isSummon: true, isFate: false, isEnv: false, faction: 'ally', ownerId: p.id,
+            hp: sumMaxHp, maxHp: sumMaxHp, shield: 0, atk: Math.round(effAtk * BALANCE.summonMult), def: Math.max(5, Math.round(getEffectiveDef(p) * 0.8)), spd: 115,
             element: sk.summonElement || sk.damageType || '量子', pos: '远处', buffs: [],
-            remainingTurns: 3, av: actionAv(state,115, 0.7)
+            remainingTurns: 3, av: actionAv(state, 115, 0.7)
           });
-          recordCombat(state, `🤖 ${p.name} 部署独立召唤物【${sk.summonName || '召唤物'}】（持续 3 动）！`);
+          recordCombat(state, `🤖 ${p.name} 部署独立召唤物【${sk.summonName || '召唤物'}】（HP ${sumMaxHp} · 持续 3 动）！`);
         } else if (sk.scope === 'self') {
-          recordCombat(state, `✨ ${p.name} 施放【${sk.name}】(-${mpCost}MP)${sk.tauntForce ? ` 🧲强制敌方下 2 次行动锁定自己！` : ''}`);
+          recordCombat(state, `✨ ${p.name} 施放【${sk.name}】(-${mpCost}MP)${grantedShieldText}${sk.tauntForce ? ` 🧲强制敌方下 2 次行动锁定自己！` : ''}`);
         } else if (sk.scope === 'ally_single' || sk.scope === 'aoe_allies') {
           const scaleStat = getEffectiveStatMod(p, sk.scalingStat || '智力');
           const targets = sk.scope === 'aoe_allies' ? allies : [targetAlly || [...allies].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]].filter(Boolean);
@@ -1269,11 +1299,117 @@ export function applyServerAction(state, action) {
     case 'select_node': { state.selectedNodeId = payload.nodeId; break; }
     case 'update_ai_meta': { Object.assign(state.aiMeta, payload.patch || {}); break; }
     case 'append_story': { return { ok: true, entryId: addStory(state, payload.sender, payload.msgType, payload.text), triggerDmPrompt }; }
+    case 'cast_skill_out_of_combat': {
+      if (state.combat?.active) throw new Error('战斗中请在战场面板施放技能');
+      const p = state.players.find(x => x.id === payload.playerId);
+      if (!p) throw new Error('找不到角色');
+      if (p.hp <= 0) throw new Error('倒地角色无法施放技能');
+      const sk = (p.skills || []).find(x => x.id === payload.skillId);
+      if (!sk) throw new Error('找不到技能');
+      const resolvedPower = resolveSkillPower(sk);
+      const mpCost = getEffectiveMpCost(p, resolvedPower.cost);
+      if (p.mp < mpCost) throw new Error(`MP 不足（需 ${mpCost}）`);
+      p.mp -= mpCost;
+      const effAtk = getEffectiveAtk(p);
+      const scaleMod = getEffectiveStatMod(p, sk.scalingStat || '智力');
+      const chaBonus = getEffectiveStatMod(p, '魅力');
+      const notes = [];
+      if (sk.scope === 'ally_single' || sk.scope === 'aoe_allies') {
+        const aliveAllies = state.players.filter(x => x.hp > 0);
+        const targetAlly = state.players.find(x => x.id === payload.targetId && x.hp > 0) || aliveAllies.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+        const targets = sk.scope === 'aoe_allies' ? aliveAllies : (targetAlly ? [targetAlly] : []);
+        const heal = Math.max(0, Math.round((effAtk + scaleMod * 2) * resolvedPower.mult * (sk.scope === 'aoe_allies' ? (resolvedPower.autoComputed ? 1.0 : 0.7) * areaFactor(targets.length) : 1.0)));
+        for (const a of targets) {
+          const actual = Math.max(0, Math.min(a.maxHp - a.hp, heal));
+          a.hp += actual;
+          notes.push(`${a.name} HP +${actual} (${a.hp}/${a.maxHp})`);
+        }
+      }
+      if (Number(sk.shieldVal) > 0) {
+        const sh = Number(sk.shieldVal) + Math.max(0, chaBonus) * 2;
+        p.shield = Math.min(p.maxHp, (Number(p.shield) || 0) + sh);
+        notes.push(`护盾 +${sh}`);
+      }
+      if (sk.bonusBuff?.name) {
+        const bb = sk.bonusBuff;
+        const bTargets = bb.target === 'aoe_allies' ? state.players.filter(x => x.hp > 0) : (bb.target === 'ally_single' ? [state.players.find(x => x.id === payload.targetId) || p] : [p]);
+        for (const bt of bTargets) {
+          upsertStatus(bt, { id: 'b_ooc_' + Date.now() + '_' + bt.id, name: bb.name, stat: bb.stat || 'atk', delta: Number(bb.delta) || 2, turns: Math.max(1, Number(bb.turns) || 2) });
+        }
+        notes.push(`附加【${bb.name}】`);
+      }
+      if (sk.customEffect) {
+        pushPendingEvent(state, `战外技能【${p.name}·${sk.name}】自定义效果：${sk.customEffect}`);
+        notes.push(`待 DM 裁定：${sk.customEffect}`);
+      } else if (!notes.length) {
+        pushPendingEvent(state, `${p.name} 在非战斗中施放了【${sk.name}】(${sk.desc || sk.damageType})`);
+        notes.push(sk.desc || '已向环境施放，供 DM 承接演绎');
+      }
+      addStory(state, '技能施放', 'system', `✨ ${p.name} 在探索中施放【${sk.name}】(-${mpCost}MP)：${notes.join('；')}`);
+      break;
+    }
+    case 'dm_apply_damage': {
+      const list = Array.isArray(payload.targets) ? payload.targets : (payload.target_id ? [payload] : []);
+      if (!list.length) throw new Error('apply_damage 至少需要一个目标');
+      const results = [];
+      for (const item of list) {
+        const tid = String(item.target_id || item.id || '').trim();
+        const rawAmt = Math.max(0, Math.round(Number(item.damage ?? item.amount ?? 0)));
+        const dmgType = String(item.element || item.damageType || '物理');
+        const ignoreDef = Boolean(item.ignore_defense || item.ignoreDefense);
+        const ignoreShield = Boolean(item.ignore_shield || item.ignoreShield);
+        const reason = String(item.reason || payload.reason || '剧情/环境伤害');
+        let targetUnit = null;
+        let playerObj = state.players.find(x => x.id === tid || x.name === tid);
+        if (state.combat?.active) {
+          targetUnit = state.combat.units.find(u => u.id === tid || u.name === tid || (playerObj && u.id === playerObj.id));
+        }
+        if (targetUnit) {
+          const fakeSource = { id: 'dm_env', name: reason, isPlayer: false, isEnv: true, atk: rawAmt, mods: {} };
+          const r = resolveDamage({ state, source: fakeSource, target: targetUnit, rawAmount: rawAmt, damageType: dmgType, ignoreDefense: ignoreDef, ignoreShield });
+          const msg = `${targetUnit.name}[-${r.hpLost}HP${r.shieldAbsorbed ? `/盾-${r.shieldAbsorbed}` : ''}, 余${targetUnit.hp}/${targetUnit.maxHp}]`;
+          results.push({ id: targetUnit.id, name: targetUnit.name, hpLost: r.hpLost, shieldAbsorbed: r.shieldAbsorbed, hp: targetUnit.hp, maxHp: targetUnit.maxHp, summary: msg });
+        } else if (playerObj) {
+          const effDef = ignoreDef ? 0 : getEffectiveDef(playerObj);
+          const afterDef = Math.max(1, Math.round(rawAmt - effDef * 0.4));
+          let rem = afterDef;
+          let shieldAbsorbed = 0;
+          if (!ignoreShield && (Number(playerObj.shield) || 0) > 0) {
+            shieldAbsorbed = Math.min(Number(playerObj.shield) || 0, rem);
+            playerObj.shield = Math.max(0, (Number(playerObj.shield) || 0) - shieldAbsorbed);
+            rem -= shieldAbsorbed;
+          }
+          const hpLost = Math.min(playerObj.hp, rem);
+          playerObj.hp = Math.max(0, playerObj.hp - hpLost);
+          const msg = `${playerObj.name}[-${hpLost}HP${shieldAbsorbed ? `/盾-${shieldAbsorbed}` : ''}, 余${playerObj.hp}/${playerObj.maxHp}]`;
+          results.push({ id: playerObj.id, name: playerObj.name, hpLost, shieldAbsorbed, hp: playerObj.hp, maxHp: playerObj.maxHp, summary: msg });
+        } else {
+          results.push({ id: tid, error: `找不到目标 ${tid}` });
+        }
+      }
+      const okSummaries = results.filter(x => !x.error).map(x => x.summary);
+      if (okSummaries.length) {
+        addStory(state, '伤害结算', state.combat?.active ? 'combat' : 'system', `💥 **${payload.reason || '系统伤害结算'}**：${okSummaries.join(' · ')}`);
+      }
+      if (state.combat?.active) checkCombatEnd(state);
+      return { ok: true, results, triggerDmPrompt };
+    }
     case 'push_llm_history': {
       if (!Array.isArray(state.llmHistory)) state.llmHistory = [];
-      if (payload.user) state.llmHistory.push({ role: 'user', content: payload.user });
-      if (payload.assistant) state.llmHistory.push({ role: 'assistant', content: payload.assistant });
-      if (state.llmHistory.length > 60) state.llmHistory.splice(0, state.llmHistory.length - 60);
+      if (Array.isArray(payload.messages) && payload.messages.length) {
+        for (const m of payload.messages) {
+          if (m && m.role) state.llmHistory.push(m);
+        }
+      } else {
+        if (payload.user) state.llmHistory.push({ role: 'user', content: payload.user });
+        if (payload.assistant) state.llmHistory.push({ role: 'assistant', content: payload.assistant });
+      }
+      if (state.llmHistory.length > 90) {
+        let cut = state.llmHistory.length - 90;
+        // Align cut to a 'user' message boundary so we never orphan 'tool' responses!
+        while (cut < state.llmHistory.length && state.llmHistory[cut]?.role !== 'user') cut++;
+        state.llmHistory.splice(0, cut);
+      }
       if (payload.clearPending) state.pendingEvents = [];
       break;
     }

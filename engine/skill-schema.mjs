@@ -82,6 +82,8 @@ export function normalizeSkill(raw, existing = {}) {
     toughnessDmg: finite(raw.toughnessDmg, existing.toughnessDmg ?? (archetype === '击破' ? 35 : 20), 0, 50),
     summonName: String(raw.summonName ?? existing.summonName ?? '').slice(0, 40),
     summonElement: raw.summonElement ?? existing.summonElement ?? '', tauntForce,
+    shieldVal: raw.shieldVal !== undefined && raw.shieldVal !== '' && raw.shieldVal !== null ? finite(raw.shieldVal, 0, 0, 200) : (existing.shieldVal ?? 0),
+    counterCharges: raw.counterCharges !== undefined && raw.counterCharges !== '' && raw.counterCharges !== null ? Math.round(finite(raw.counterCharges, 2, 1, 6)) : (existing.counterCharges ?? (archetype === '反击' ? 2 : 0)),
     desc: String(raw.desc ?? existing.desc ?? '').slice(0, 240),
     powerTier: raw.powerTier !== undefined ? (raw.powerTier === '' || raw.powerTier === null ? null : (typeof raw.powerTier === 'string' && ['light','standard','heavy','ultimate'].includes(raw.powerTier) ? raw.powerTier : finite(raw.powerTier, 2, 0.5, 4.5))) : (existing.powerTier ?? null),
     advancePct: finite(raw.advancePct, existing.advancePct ?? 0, -0.6, 0.6),

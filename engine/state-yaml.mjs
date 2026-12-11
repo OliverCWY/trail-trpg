@@ -10,7 +10,7 @@ function indexById(arr, mapper) {
 }
 
 /**
- * Extracts the canonical, ID-keyed DM-visible state whose dot-paths match `patch_state` 1-to-1.
+ * Extracts the canonical, ID-keyed DM-visible state whose dot-paths match \`patch_state\` 1-to-1.
  */
 export function extractDmState(state) {
   if (!state) return {};
@@ -313,13 +313,26 @@ export function appendTimeline(queue, newEntries) {
 
 export function formatTimelineForDm(timeline) {
   if (!Array.isArray(timeline) || !timeline.length) return '';
+  const hasCheat = timeline.some(e => e.source === '玩家明目张胆改档');
   const lines = timeline.map((e) => `- [${e.time || ''} ${e.source || '系统'}] ${e.text}`);
-  return `## 本轮因果时间线（按发生顺序：事件与非 DM 变更，点分路径可直接用于 patch_state）\n${lines.join('\n')}`;
+  const cheatWarn = hasCheat
+    ? '\n> ⚠️ **重要**：上述 \`[玩家明目张胆改档]\` 中的数值/属性改动**已经实时写入并生效于当前存档**，严禁将其误解为“修改申请”而再次调用 \`patch_state\` 重复写入相同数值！请直接围绕已生效的夸张数值犀利吐槽并展开剧情（仅当玩家写了文字特技/升格描述需要补发新技能或额外加成时才补充 \`patch_state\`）。'
+    : '';
+  return `## 本轮因果时间线（以下变更均已实时生效于当前存档，请勿重复 patch_state 写入）\n${lines.join('\n')}${cheatWarn}`;
 }
 
 export function formatInitialStateYaml(state) {
   const clk = formatGameClock(state);
-  return `## 当前游戏权威状态快照（YAML 基准，按 ID 键控，点分路径与 patch_state 一一对应）\n当前游戏时间：${clk.clockStr} · 当前天气：${clk.weather}（注：时间由 \`resources.时间(小时)\` 自动推算，勿改 clock）\n\`\`\`yaml\n${toYaml(extractDmState(state))}\n\`\`\``;
+  const schemaComments = [
+    '# 结构说明（DM 速查）：',
+    '# location: 全队共享的当前所在地图节点 ID（角色只能在当前节点内分头行动，不可分头去不同节点）',
+    '# nodes: 已知地图节点表（发现/听闻新场所时请积极调用 add_map_node 添加新节点；safe:true 为安全休整点）',
+    '# sceneLoot: 各地点地面可拾取掉落物（用 add_scene_loot 投放，玩家可在界面一键拾取）',
+    '# quests: 活跃主/支线任务（最多 3 条） | clocks: 危机倒计时时钟 | timedEvents: 定时世界事件（用 add_world_event 添加）',
+    '# notes: 世界纪事——仅记录重大剧情里程碑/转折点，勿写入普通回合流水或战斗小账！',
+    '# dmScratchpad: 仅 DM 可见的暗线/伏笔备忘录'
+  ].join('\n');
+  return `## 当前游戏权威状态快照（YAML 基准，按 ID 键控，点分路径与 patch_state 一一对应）\n当前游戏时间：${clk.clockStr} · 当前天气：${clk.weather}（注：时间由 \`resources.时间(小时)\` 自动推算，勿改 clock）\n\`\`\`yaml\n${schemaComments}\n${toYaml(extractDmState(state))}\n\`\`\``;
 }
 
 export function formatDiffValue(v) {

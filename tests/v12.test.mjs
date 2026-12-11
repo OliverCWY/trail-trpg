@@ -439,3 +439,127 @@ test('v13.6 restart wipes DM memory: transitionWorld(keepPlayers=false) leaves z
   assert.equal(nextState.dmSnapshotSent, false);
   assert.deepEqual(nextState._pendingAudit, {});
 });
+
+
+test('v14.0: enemy templates, apply_damage settlement, explicit shieldVal, counterCharges limit & summon HP', async () => {
+  const { ENEMY_TEMPLATES, resolveEnemyFromTemplate } = await import('../engine/encounters.mjs');
+  assert.ok(ENEMY_TEMPLATES.minion_melee.spd >= 108);
+  const resolved = resolveEnemyFromTemplate({ name: '脉冲机兵', template: 'fast_skirmisher' });
+  assert.equal(resolved.spd, 126);
+  assert.equal(resolved.hp, 52);
+
+  const state = createDefaultCampaign('hsr_frostbell');
+  // 1. Out-of-combat skill cast (heal & shield)
+  state.players[0].hp = 60;
+  const mpBefore = state.players[1].mp;
+  applyServerAction(state, { type: 'cast_skill_out_of_combat', payload: { playerId: 'sr2', skillId: 'srk6', targetId: 'sr1' } });
+  assert.ok(state.players[0].hp > 60, '战外治疗技能应恢复血量');
+  assert.ok(state.players[1].mp < mpBefore, '战外施法应消耗 MP');
+
+  // 2. dm_apply_damage routes through shield & def
+  state.players[0].shield = 20;
+  const hpPre = state.players[0].hp;
+  const dmgRes = applyServerAction(state, {
+    type: 'dm_apply_damage',
+    payload: { reason: '高压蒸汽管道爆裂', targets: [{ target_id: 'sr1', damage: 25, element: '火' }] }
+  });
+  assert.equal(dmgRes.ok, true);
+  assert.ok(dmgRes.results[0].shieldAbsorbed > 0, 'apply_damage 应优先扣除护盾');
+  assert.ok(state.players[0].hp <= hpPre);
+
+  // 3. Explicit shieldVal on 琥珀壁垒 & counterCharges limit on 战术反击架势 & real summon HP
+  const srk2 = state.players[0].skills.find(s => s.id === 'srk2');
+  assert.equal(srk2.shieldVal, 20);
+  const srk3 = state.players[0].skills.find(s => s.id === 'srk3');
+  assert.equal(srk3.counterCharges, 2);
+
+  applyServerAction(state, {
+    type: 'start_combat',
+    payload: {
+      reason: '模板遇敌测试',
+      enemies: [
+        { name: '速攻机兵A', template: 'fast_skirmisher', element: '雷' },
+        { name: '近战机兵B', template: 'minion_melee', element: '物理' }
+      ]
+    }
+  });
+  const enA = state.combat.units.find(u => u.name === '速攻机兵A');
+  assert.equal(enA.spd, 126);
+
+  // Cast 琥珀壁垒 -> grants shield & emits shield event
+  state.combat.units.forEach(u => { u.av = u.id === 'sr1' ? 0 : 30; });
+  applyServerAction(state, { type: 'combat_action', payload: { playerId: 'sr1', actionType: 'skill', skillId: 'srk2' } });
+  const sr1Unit = state.combat.units.find(u => u.id === 'sr1');
+  assert.ok(sr1Unit.shield >= 20, '琥珀壁垒应按 shieldVal 发放护盾');
+  assert.ok(state.combat.turnEvents.some(e => e.kind === 'shield' && e.targetId === 'sr1'));
+
+  // Cast 召唤 -> real HP (not 999)
+  state.combat.units.forEach(u => { u.av = u.id === 'sr2' ? 0 : 30; });
+  applyServerAction(state, { type: 'combat_action', payload: { playerId: 'sr2', actionType: 'skill', skillId: 'srk5' } });
+  const sumUnit = state.combat.units.find(u => u.isSummon);
+  assert.ok(sumUnit && sumUnit.maxHp >= 30 && sumUnit.maxHp < 200, '召唤物应拥有真实血量上限而非999');
+
+  // Cast 反击架势 -> sets counterCharges = 2
+  state.combat.units.forEach(u => { u.av = u.id === 'sr1' ? 0 : 30; });
+  applyServerAction(state, { type: 'combat_action', payload: { playerId: 'sr1', actionType: 'skill', skillId: 'srk3' } });
+  assert.equal(sr1Unit.counterReady, true);
+  assert.equal(sr1Unit.counterCharges, 2);
+});
+
+test('v14.0: set nodes.<newId> auto-creates map node, aligned tool-call llmHistory, preset clocks & YAML comments', async () => {
+  const { sliceHistoryAligned, DM_TOOLS } = await import('../engine/dm-runner.mjs');
+  const { formatGameClock } = await import('../engine/rules.mjs');
+  const { formatInitialStateYaml, formatTimelineForDm } = await import('../engine/state-yaml.mjs');
+
+  // 1. DM_TOOLS includes new helper tools
+  const toolNames = new Set(DM_TOOLS.map(x => x.function.name));
+  for (const name of ['apply_damage', 'add_map_node', 'add_scene_loot', 'add_world_event']) {
+    assert.ok(toolNames.has(name), `DM_TOOLS 应包含 ${name}`);
+  }
+
+  // 2. set nodes.<newId> creates node without throwing rollback error
+  const state = createDefaultCampaign('hsr_frostbell');
+  const pRes = applyStatePatches(state, [
+    { op: 'set', path: 'nodes.navi_tower', value: { name: '废弃导航塔', icon: '🗼', desc: '建站期遗留设施', danger: 3 } }
+  ]);
+  assert.equal(pRes.ok, true);
+  const nt = state.nodes.find(n => n.id === 'navi_tower');
+  assert.ok(nt && nt.name === '废弃导航塔');
+  assert.ok(state.known.includes('navi_tower'));
+  assert.ok(state.nodes.find(n => n.id === state.location).links.includes('navi_tower'));
+
+  // 3. push_llm_history preserves tool_calls + tool responses & sliceHistoryAligned never orphans tool msgs
+  applyServerAction(state, {
+    type: 'push_llm_history',
+    payload: {
+      messages: [
+        { role: 'user', content: '行动1' },
+        { role: 'assistant', content: '', tool_calls: [{ id: 'tc1', type: 'function', function: { name: 'roll_check', arguments: '{}' } }] },
+        { role: 'tool', tool_call_id: 'tc1', content: '{"ok":true}' },
+        { role: 'assistant', content: '检定结果描写' },
+        { role: 'user', content: '行动2' },
+        { role: 'assistant', content: '回复2' }
+      ]
+    }
+  });
+  assert.equal(state.llmHistory.length, 6);
+  const sliced = sliceHistoryAligned(state.llmHistory, 4);
+  assert.equal(sliced[0].role, 'user');
+  assert.equal(sliced[0].content, '行动2');
+
+  // 4. Preset startHour & timedEvents sanity
+  const xx = createDefaultCampaign('xianxia_qingyun');
+  assert.equal(xx.world.startHour, 17);
+  xx.resources['时间(小时)'] = 6;
+  assert.ok(formatGameClock(xx).clockStr.includes('23:00'), '修仙子时事件应在 23:00 触发');
+
+  const cp = createDefaultCampaign('cyberpunk');
+  assert.equal(cp.world.startHour, 2);
+  assert.ok(formatGameClock(cp).clockStr.includes('02:00'), '赛博开场白凌晨两点应对齐 02:00');
+
+  // 5. YAML schema comments & anti-repatch cheat header
+  const yamlSnap = formatInitialStateYaml(state);
+  assert.ok(yamlSnap.includes('# 结构说明') && yamlSnap.includes('add_map_node'));
+  const tl = formatTimelineForDm([{ time: '23:13', source: '玩家明目张胆改档', text: 'resources.信用点: 2000000' }]);
+  assert.ok(tl.includes('已经实时写入并生效于当前存档'));
+});

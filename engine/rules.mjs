@@ -452,14 +452,49 @@ function executeSinglePatch(state, op, parts, value, id, force) {
   }
   if (root === 'nodes') {
     if (parts.length === 1 && op === 'push' && value && typeof value === 'object') {
-      const nid = value.id || 'n_' + Date.now().toString(36);
-      const cur = state.nodes.find(x => x.id === state.location) || state.nodes[0];
-      state.nodes.push({ id: nid, name: value.name || '新地点', icon: value.icon || '🗺️', x: Number(value.x) || 320, y: Number(value.y) || 160, safe: Boolean(value.safe), danger: Math.max(1, Math.min(5, Number(value.danger) || 3)), bgm: value.bgm || null, desc: value.desc || '', secret: value.secret || '', notes: [], terrainChanges: [], links: Array.isArray(value.links) ? value.links : [cur.id] });
-      if (!cur.links.includes(nid)) cur.links.push(nid);
+      const nid = String(value.id || 'n_' + Date.now().toString(36)).trim();
+      const existing = state.nodes.find(x => x.id === nid);
+      if (existing) {
+        if (value.name) existing.name = String(value.name);
+        if (value.desc) existing.desc = String(value.desc);
+        if (value.secret) existing.secret = String(value.secret);
+        return `更新地点[${existing.name}]`;
+      }
+      const cur = state.nodes.find(x => x.id === (value.connectTo || value.connect_to || state.location)) || state.nodes[0];
+      const angle = ((state.nodes.length % 8) * Math.PI) / 4;
+      const autoX = Math.max(70, Math.min(530, Math.round((cur?.x ?? 260) + Math.cos(angle) * 125)));
+      const autoY = Math.max(60, Math.min(270, Math.round((cur?.y ?? 160) + Math.sin(angle) * 85)));
+      const links = Array.isArray(value.links) && value.links.length ? [...new Set(value.links.filter(Boolean))] : (cur ? [cur.id] : []);
+      if (cur && !links.includes(cur.id)) links.push(cur.id);
+      const newNode = { id: nid, name: String(value.name || nid), icon: String(value.icon || '🗺️'), x: Number(value.x) || autoX, y: Number(value.y) || autoY, safe: Boolean(value.safe), danger: Math.max(1, Math.min(5, Number(value.danger) || 2)), bgm: value.bgm || null, desc: String(value.desc || ''), secret: String(value.secret || ''), notes: [], terrainChanges: [], links };
+      state.nodes.push(newNode);
+      for (const lid of links) {
+        const ln = state.nodes.find(x => x.id === lid);
+        if (ln) { if (!Array.isArray(ln.links)) ln.links = []; if (!ln.links.includes(nid)) ln.links.push(nid); }
+      }
+      if (!Array.isArray(state.known)) state.known = [];
       if (!state.known.includes(nid)) state.known.push(nid);
-      return `新增地点[${value.name}]`;
+      return `新增地点[${newNode.name}]`;
     }
-    const n = state.nodes.find(x => x.id === parts[1]);
+    let n = state.nodes.find(x => x.id === parts[1]);
+    if (!n && op === 'set' && parts.length === 2 && value && typeof value === 'object') {
+      const nid = String(parts[1]).trim();
+      const cur = state.nodes.find(x => x.id === (value.connectTo || value.connect_to || state.location)) || state.nodes[0];
+      const angle = ((state.nodes.length % 8) * Math.PI) / 4;
+      const autoX = Math.max(70, Math.min(530, Math.round((cur?.x ?? 260) + Math.cos(angle) * 125)));
+      const autoY = Math.max(60, Math.min(270, Math.round((cur?.y ?? 160) + Math.sin(angle) * 85)));
+      const links = Array.isArray(value.links) && value.links.length ? [...new Set(value.links.filter(Boolean))] : (cur ? [cur.id] : []);
+      if (cur && !links.includes(cur.id)) links.push(cur.id);
+      n = { id: nid, name: String(value.name || nid), icon: String(value.icon || '🗺️'), x: Number(value.x) || autoX, y: Number(value.y) || autoY, safe: Boolean(value.safe), danger: Math.max(1, Math.min(5, Number(value.danger) || 2)), bgm: value.bgm || null, desc: String(value.desc || ''), secret: String(value.secret || ''), notes: [], terrainChanges: [], links };
+      state.nodes.push(n);
+      for (const lid of links) {
+        const ln = state.nodes.find(x => x.id === lid);
+        if (ln) { if (!Array.isArray(ln.links)) ln.links = []; if (!ln.links.includes(nid)) ln.links.push(nid); }
+      }
+      if (!Array.isArray(state.known)) state.known = [];
+      if (!state.known.includes(nid)) state.known.push(nid);
+      return `新增地点[${n.name}]`;
+    }
     if (!n) throw new Error(`找不到地图节点 ${parts[1]}`);
     const field = parts[2];
     if (['desc', 'secret', 'name', 'icon'].includes(field) && op === 'set') { n[field] = String(value); return `更新地点 ${n.name}.${field}`; }
@@ -671,15 +706,26 @@ export function buildDmRulesPrompt(rulesetId, activeMods = []) {
 8. **YAML 基准与单一因果时间线**：系统会在开局、世界观切换及记忆压缩后提供按 ID 键控的完整 YAML 状态快照，之后按真实发生顺序推送单一因果时间线（含已格式化的战斗/系统事件，以及标注 [玩家/管理员手改]、[Mod/规则变动]、[世界观变动] 的点分路径 YAML 变更）。遇到 [世界观变动]（加载/切换世界模组或时间线回滚）或 [Mod/规则变动]（开关规则 Mod）时，请顺势吐槽世界法则突变并自然融入剧情。
 9. **区分「联合DM剧情修正」与「玩家明目张胆改档」（真·Yes, And，严禁猴爪式阉割！）**：
    - 若时间线标注 **\`[联合DM/剧情修正]\`**：这是房主以剧情导演身份在后台做的正剧数值校准或补发道具，请**一本正经无缝承接，不要吐槽或当成作弊**；
-   - 若时间线标注 **\`[玩家明目张胆改档]\`**（例如玩家在桌面公然改时间/改钱/改血/把道具说明改成“升格为毁灭星神——获得nb的属性和技能”或塞入 999 攻神器）：
-     1. **必须实打实兑现玩家想要的作弊效果（禁止猴爪式削弱/阳奉阴违！）**：玩家明确想开挂爽一把时，**严禁**以“游戏平衡”为由把效果偷换成弱化搞笑版（例如把“成为毁灭星神”降级成“实习劳务合同/塑料胸牌/反扣护盾/倒扣血”等克扣手段）！必须按玩家写的效果真正给足夸张的 \`atk\`/\`maxHp\`/\`mods\` 加成、强力 \`powerTier: 4\`（或高倍率）神级技能或无敌演出，绝不克扣、不还原、不没收；
-     2. **吐槽要犀利，兑现要大方**：结合你的人设在正文里大方点破并幽默吐槽这种明目张胆的开挂奇观，顺势把敌人面对真·作弊神明时的绝望与世界观崩坏的荒诞感写足。
+   - 若时间线标注 **\`[玩家明目张胆改档]\`**（例如玩家在桌面公然改钱/改资源/改血/改道具说明或塞入 999 攻神器）：
+     1. **数值已经实时生效，严禁重复 \`patch_state\`！**：时间线里的改档数值**已经写入当前存档**，绝不要把它误解成“玩家请求你去修改”，不要调用 \`patch_state\` 重复写入相同数值！
+     2. **必须实打实兑现玩家想要的作弊效果（禁止猴爪式削弱/阳奉阴违！）**：若玩家改了文字描述（如“升格为毁灭星神——获得nb技能”），必须真正补发夸张的 \`atk\`/\`maxHp\`/\`mods\` 或 \`powerTier: 4\` 神级技能，绝不克扣、不还原、不没收；
+     3. **立刻在正文犀利吐槽**：结合你的人设大方点破并幽默吐槽这种明目张胆的开挂奇观，写出敌人或 NPC 面对真·作弊神明时的荒诞感与崩坏感！
 10. **严禁手写状态栏 & 严禁剧透私密线索**：
    - 客户端 UI 已经实时渲染全部 HP/MP/压力/时间/资源/线索点状态栏，**严禁在回复末尾手动拼接“时间｜线索点｜压力：xx”之类的文字状态栏**！你只需专注小说体叙事并通过 \`patch_state\` 落账。
    - 凡通过 \`players.<id>.privateClues\` 下发的仅单人可见私密线索，**严禁把具体密文写进公开正文**，公开正文里最多暗示“某人似乎察觉到了什么”。
-11. **严禁系统/工具元话术（只说人话！）**：
-   - 你面向玩家输出的所有正文必须是**沉浸式中文跑团叙事/小说体描写**。**严禁**输出“我将调用 patch_state”、“上一次补丁被引擎拒绝/回滚”、“当前快照不允许写入某字段”、“已按战斗日志结算并写入不含额外奖励的归档”等任何技术/系统旁白！
-   - 若本步仅需调用工具而尚未准备写正式剧情，请直接把 \`content\` 留空发起工具调用，等工具全部成功后一次性输出完整的故事/战报。
+11. **严禁系统/工具元话术 & 掷骰后必写完整正文**：
+   - 你面向玩家输出的所有正文必须是**沉浸式中文跑团叙事/小说体描写**。**严禁**输出“我将调用 patch_state”、“上一次补丁被引擎拒绝/回滚”、“已落账”等任何技术/系统旁白！
+   - **严禁幻觉掷骰**：凡是需要检定的行动，**必须真正调用 \`roll_check\` 工具**，严禁在未调用工具的情况下自己口头编造“检定成功/失败”！
+   - 若本步仅需调用工具（如先掷骰），请把 \`content\` 留空或仅写一句简短过渡；**在拿到 \`roll_check\` / \`apply_damage\` / \`end_combat\` 结果后，必须完整写出所有检定结果对应的精彩剧情描写**，绝不能只落账不写正文！
+12. **伤害交由引擎结算 & 怪物优先选基准模板**：
+   - 剧情陷阱、环境打击或自由发挥对单位造成伤害时，请调用 **\`apply_damage\`** 工具提供原始伤害与元素类型，由引擎自动走护盾/护甲/防御结算，不要直接用 \`patch_state\` 覆盖 \`hp\`。
+   - 调用 \`start_combat\` 时，**强烈建议为每个敌人指定 \`template\`**（\`minion_melee\` / \`minion_ranged\` / \`fast_skirmisher\` / \`tank_bruiser\` / \`elite\` / \`boss\`）+ 名称 + 元素/弱点，由引擎自动填充平衡的速度与攻防血量，避免自己乱填导致怪物速度过慢。
+13. **地图节点、安全点、掉落物与世界纪事规范**：
+   - **积极扩展地图**：每当剧情揭露、听闻或解锁新的可探索场所（如秘密夹层、废弃导航塔、地下酒窖）时，请**积极调用 \`add_map_node\`** 把它添加到地图并连通相邻节点，让玩家在地图上看到并自主决定是否前往（不要擅自把队伍瞬间传送过去）。
+   - **同节点行动**：全队始终共享同一个 \`location\` 地图节点，角色只能在**当前节点内部的不同区域**分头行动，不能分头前往不同的地图节点。
+   - **安全点保护**：位于 \`safe: true\` 的安全休整点时，**不要随随便便触发战斗**，除非玩家主动挑衅或明确打破安全区秩序。
+   - **世界纪事 (\`notes\`)**：仅用于记录**重大剧情里程碑、关键抉择与主线转折**，绝不要把普通回合流水、捡东西或日常小账写进 \`notes\`！
+   - **掉落与事件辅助工具**：场景出现可拾取物品请调用 \`add_scene_loot\`；需要新增定时事件/危机时钟/任务请调用 \`add_world_event\`。
 
 ${rs.dmRulesPrompt}
 ${modLines ? `\n### 已叠加的可选规则 Mod\n${modLines}` : ''}

@@ -113,7 +113,7 @@ function claimPlayer(sess, pid) {
 function authorizeAction(action, { session, host }) {
   if (host) return;
   const type = action?.type;
-  const permitted = new Set(['stage_action', 'withdraw_stage', 'quick_roll', 'combat_action', 'combat_select_enemy', 'use_item', 'pickup_loot', 'toggle_equip', 'add_item', 'update_item', 'remove_item', 'second_wind', 'quantum_flashback', 'remove_private_clue', ...(roomState.allowFreeEdit ? ['edit_player', 'save_skill', 'delete_skill'] : [])]);
+  const permitted = new Set(['stage_action', 'withdraw_stage', 'quick_roll', 'combat_action', 'cast_skill_out_of_combat', 'combat_select_enemy', 'use_item', 'pickup_loot', 'toggle_equip', 'add_item', 'update_item', 'remove_item', 'second_wind', 'quantum_flashback', 'remove_private_clue', ...(roomState.allowFreeEdit ? ['edit_player', 'save_skill', 'delete_skill'] : [])]);
   if (!permitted.has(type)) throw new Error('FORBIDDEN: 仅管理员可执行此操作');
   const pid = getAssignedPlayer(session);
   if (!pid) throw new Error('FORBIDDEN: 尚未认领角色');
@@ -484,7 +484,12 @@ const server = http.createServer(async (req, res) => {
       if (targetSess.id === session.id && newRole !== 'host') return sendJson(res, 400, { error: '不能取消自己的管理员权限' });
       targetSess.role = newRole;
       const sse = sseClients.get(targetTok);
-      if (sse) sse.isHost = newRole === 'host';
+      if (sse) {
+        sse.isHost = newRole === 'host';
+        try {
+          sse.res.write(`event: role_changed\ndata: ${JSON.stringify({ sessionId: targetSess.id, role: newRole, isHost: newRole === 'host' })}\n\n`);
+        } catch {}
+      }
       writeJson(MEMBERS_PATH, members);
       broadcastMembers();
       broadcastState();

@@ -70,8 +70,10 @@
     if (ok) itemModal.open = false;
   }
 
-  let skillModal = $state({ open: false, isNew: true, playerId: '', form: { id: '', name: '', damageType: '物理', scalingStat: '力量', scope: 'single', archetype: '直伤', cost: 7, mult: 1.4, powerTier: '', advancePct: 0, applyDot: false, surface: '', customEffect: '', buffEnabled: false, buffTarget: 'self', buffName: '', buffStat: 'atk', buffDelta: 3, buffTurns: 2, actionCost: 1.1, toughnessDmg: 20, tauntForce: '', desc: '' } });
+  let skillTab = $state('basic');
+  let skillModal = $state({ open: false, isNew: true, playerId: '', form: { id: '', name: '', damageType: '物理', scalingStat: '力量', scope: 'single', archetype: '直伤', cost: 7, mult: 1.4, shieldVal: 0, counterCharges: 2, powerTier: '', advancePct: 0, applyDot: false, surface: '', customEffect: '', buffEnabled: false, buffTarget: 'self', buffName: '', buffStat: 'atk', buffDelta: 3, buffTurns: 2, actionCost: 1.1, toughnessDmg: 20, tauntForce: '', desc: '' } });
   function openSkillModal(p, sk) {
+    skillTab = 'basic';
     const bb = sk?.bonusBuff || null;
     skillModal = {
       open: true, isNew: !sk, playerId: p.id,
@@ -79,6 +81,8 @@
         ? {
             damageType: sk.damageType || sk.element || '物理', scalingStat: sk.scalingStat || '力量', archetype: sk.archetype || '直伤',
             toughnessDmg: sk.toughnessDmg ?? 20, tauntForce: sk.tauntForce || '',
+            shieldVal: sk.shieldVal ?? 0,
+            counterCharges: sk.counterCharges ?? (sk.archetype === '反击' ? 2 : 0),
             ...sk,
             powerTier: sk.powerTier ?? '',
             advancePct: Math.round((Number(sk.advancePct) || 0) * 100),
@@ -92,8 +96,16 @@
             buffDelta: bb?.delta ?? 3,
             buffTurns: bb?.turns ?? 2
           }
-        : { id: '', name: '', damageType: rs.elements[0], scalingStat: '力量', scope: 'single', archetype: '直伤', cost: 7, mult: 1.4, powerTier: '', advancePct: 0, applyDot: false, surface: '', customEffect: '', buffEnabled: false, buffTarget: 'self', buffName: '', buffStat: 'atk', buffDelta: 3, buffTurns: 2, actionCost: 1.1, toughnessDmg: 20, tauntForce: '', desc: '' }
+        : { id: '', name: '', damageType: rs.elements[0], scalingStat: '力量', scope: 'single', archetype: '直伤', cost: 7, mult: 1.4, shieldVal: 0, counterCharges: 2, powerTier: '', advancePct: 0, applyDot: false, surface: '', customEffect: '', buffEnabled: false, buffTarget: 'self', buffName: '', buffStat: 'atk', buffDelta: 3, buffTurns: 2, actionCost: 1.1, toughnessDmg: 20, tauntForce: '', desc: '' }
     };
+  }
+  async function castOutOfCombat(p, sk) {
+    let targetId = p.id;
+    if (sk.scope === 'ally_single' && app.state.players.length > 1) {
+      const injured = [...app.state.players].filter(x => x.hp > 0).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+      targetId = injured?.id || p.id;
+    }
+    await dispatchAction('cast_skill_out_of_combat', { playerId: p.id, skillId: sk.id, targetId });
   }
   async function saveSkill() {
     if (!skillModal.form.name.trim()) return showToast('请输入技能名称');
@@ -117,7 +129,7 @@
   <div class="flex items-center justify-between gap-1">
     <h2 class="text-sm font-bold text-slate-200">👥 小队 ({app.state.players.length}/6)</h2>
     <div class="flex gap-1">
-      <button onclick={() => dispatchAction('add_player', { player: { name: `新冒险者 ${app.state.players.length + 1}`, role: '游历者', avatar: '🧭', pos: '近身' } })} disabled={app.state.players.length >= 6} class="text-[11px] px-2 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 disabled:opacity-40">+ 队员</button>
+      <button title="新增队员" aria-label="新增队员" onclick={() => dispatchAction('add_player', { player: { name: `新冒险者 ${app.state.players.length + 1}`, role: '游历者', avatar: '🧭', pos: '近身' } })} disabled={app.state.players.length >= 6} class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40 disabled:opacity-40"><svg viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"/></svg></button>
       <button onclick={onOpenLibrary} class="text-[11px] px-2 py-1 rounded-lg bg-indigo-600/20 text-indigo-300 border border-indigo-500/40">📚 角色库</button>
     </div>
   </div>
@@ -219,7 +231,7 @@
         <div class="flex items-center justify-between text-[11px]">
           <button onclick={() => (collapsedSkills[p.id] = !collapsedSkills[p.id])} class="font-semibold text-slate-300">{collapsedSkills[p.id] ? '▶' : '▼'} ⚡ 技能 ({(p.skills || []).length})</button>
           <div class="flex gap-2">
-            <button onclick={() => openSkillModal(p, null)} class="text-indigo-400 hover:text-indigo-300">+ 新增</button>
+            <button title="新增技能" aria-label="新增技能" onclick={() => openSkillModal(p, null)} class="inline-flex items-center justify-center w-5 h-5 rounded bg-indigo-600/25 hover:bg-indigo-600/45 text-indigo-300"><svg viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"/></svg></button>
             <button onclick={() => savePlayerToLibrary(p)} class="text-emerald-400 hover:text-emerald-300">💾 存库</button>
           </div>
         </div>
@@ -229,9 +241,14 @@
             <div class="min-w-0 truncate">
               <span class="font-medium text-slate-200">{sk.name}</span>
               <span class="text-slate-400 ml-1">{sk.damageType || sk.element}/{sk.scalingStat || '力量'}·{scopeLabel(sk.scope)}·{getEffectiveMpCost(p, resolveSkillPower(sk).cost)}MP</span>
+              {#if sk.shieldVal}<span class="ml-1 text-amber-300">🛡️{sk.shieldVal}</span>{/if}
+              {#if sk.tauntForce}<span class="ml-1 text-rose-300">🧲强嘲</span>{/if}
               {#if sk.archetype && rs.hasToughness}<span class="ml-1 text-sky-300">[{sk.archetype}]</span>{/if}
             </div>
-            <div class="flex gap-1 shrink-0">
+            <div class="flex gap-1 shrink-0 items-center">
+              {#if !app.state.combat.active}
+                <button type="button" title="战斗外施放技能" disabled={app.dmBusy || p.hp <= 0 || p.mp < getEffectiveMpCost(p, resolveSkillPower(sk).cost) || (!app.isHost && p.id !== app.activePlayerId)} onclick={() => castOutOfCombat(p, sk)} class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-600/25 hover:bg-emerald-600/45 text-emerald-200 disabled:opacity-40">✨施放</button>
+              {/if}
               <button disabled={!app.isHost} onclick={() => dispatchAction('reorder_skill', { playerId: p.id, skillId: sk.id, direction: 'up' })} class="text-slate-400" aria-label="技能上移">↑</button>
               <button disabled={!app.isHost} onclick={() => dispatchAction('reorder_skill', { playerId: p.id, skillId: sk.id, direction: 'down' })} class="text-slate-400" aria-label="技能下移">↓</button>
               <button onclick={() => openSkillModal(p, sk)} class="text-slate-400 hover:text-indigo-300">✏️</button>
@@ -243,7 +260,7 @@
 
         <div class="flex items-center justify-between text-[11px] pt-1">
           <span class="font-semibold text-slate-300">🎒 背包与装备 ({playerSlots(p)}/10 · 上限13)</span>
-          <button disabled={!app.isHost && p.id !== app.activePlayerId} title="添加物品到背包" onclick={() => openItemModal(p)} class="text-indigo-400 hover:text-indigo-300 disabled:opacity-40">+ 物品</button>
+          <button disabled={!app.isHost && p.id !== app.activePlayerId} title="添加物品到背包" aria-label="添加物品到背包" onclick={() => openItemModal(p)} class="inline-flex items-center justify-center w-5 h-5 rounded bg-indigo-600/25 hover:bg-indigo-600/45 text-indigo-300 disabled:opacity-40"><svg viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"/></svg></button>
         </div>
         {#each (p.items || []) as it (it.id)}
           <div class="flex items-center justify-between gap-1 bg-slate-950/60 border rounded-lg px-2 py-1 text-[11px] {it.equipped ? 'border-emerald-500/40' : 'border-slate-800'}">
@@ -322,44 +339,71 @@
 {#if skillModal.open}
   <div class="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4" role="dialog">
     <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md max-h-[88dvh] overflow-y-auto p-4 space-y-3 text-xs">
-      <h3 class="font-bold text-sm text-slate-100">{skillModal.isNew ? '新增技能' : '编辑技能'}</h3>
-      <div class="grid grid-cols-2 gap-2">
-        <label class="col-span-2"><span class="text-slate-400">技能名</span><input bind:value={skillModal.form.name} class="inp mt-1" /></label>
-        <label><span class="text-slate-400">伤害属性</span><select bind:value={skillModal.form.damageType} class="inp mt-1">{#each rs.elements as el}<option value={el}>{el}</option>{/each}</select></label>
-        <label><span class="text-slate-400">缩放属性</span><select bind:value={skillModal.form.scalingStat} class="inp mt-1">{#each STAT_NAMES as st}<option value={st}>{st}</option>{/each}</select></label>
-        <label><span class="text-slate-400">范围</span><select bind:value={skillModal.form.scope} class="inp mt-1"><option value="single">敌方单体 (2.0×)</option><option value="splash">敌方扩散 (1.3+0.7/0.5×)</option><option value="aoe_enemies">敌方全体 (0.82×)</option><option value="bounce">敌方弹射 (5段随机)</option><option value="ally_single">友方单体</option><option value="aoe_allies">友方全体</option><option value="self">自身</option></select></label>
-        {#if rs.hasToughness}
-          <label><span class="text-slate-400">星铁八大体系</span><select bind:value={skillModal.form.archetype} class="inp mt-1">{#each rs.archetypes as ar}<option value={ar}>{ar}</option>{/each}</select></label>
-        {:else}
-          <label><span class="text-slate-400">强制嘲讽</span><select bind:value={skillModal.form.tauntForce} class="inp mt-1"><option value="">无</option><option value="single">锁定单体</option><option value="all">锁定全体</option></select></label>
-        {/if}
-        <label><span class="text-slate-400">耗蓝</span><input type="number" bind:value={skillModal.form.cost} class="inp mt-1" /></label>
-        <label><span class="text-slate-400">倍率</span><input type="number" step="0.1" bind:value={skillModal.form.mult} class="inp mt-1" /></label>
-        <label><span class="text-slate-400">行动值倍率</span><input type="number" min="0.8" max="1.6" step="0.1" bind:value={skillModal.form.actionCost} class="inp mt-1" /></label>
-        <label><span class="text-slate-400">削韧值</span><input type="number" min="0" max="50" bind:value={skillModal.form.toughnessDmg} class="inp mt-1" /></label>
-        {#if skillModal.form.archetype === '召唤'}
-          <label><span class="text-slate-400">召唤名</span><input bind:value={skillModal.form.summonName} class="inp mt-1" /></label>
-          <label><span class="text-slate-400">召唤属性</span><select bind:value={skillModal.form.summonElement} class="inp mt-1">{#each rs.elements as el}<option value={el}>{el}</option>{/each}</select></label>
-        {/if}
-        <label><span class="text-slate-400">强度档位 (可选 1~4 自动算倍率)</span><input type="number" step="0.5" min="0.5" max="4" placeholder="留空则手动" bind:value={skillModal.form.powerTier} class="inp mt-1" /></label>
-        <label><span class="text-slate-400">拉条/推条 % (正拉负推)</span><input type="number" step="5" min="-60" max="60" bind:value={skillModal.form.advancePct} class="inp mt-1" /></label>
-        <label class="col-span-2 flex items-center gap-2"><input type="checkbox" bind:checked={skillModal.form.applyDot} /><span>☠️ 附带 2 回合 DoT（重复施加时 1.15× 引爆）</span></label>
-        <div class="col-span-2 rounded-lg border border-slate-800 bg-slate-950/60 p-2 space-y-1.5">
-          <label class="flex items-center gap-2 font-medium text-emerald-300"><input type="checkbox" bind:checked={skillModal.form.buffEnabled} /><span>✨ 附带队友/自身 Buff</span></label>
-          {#if skillModal.form.buffEnabled}
-            <div class="grid grid-cols-2 gap-1.5">
-              <select bind:value={skillModal.form.buffTarget} class="inp"><option value="self">自身</option><option value="ally_single">友方单体</option><option value="aoe_allies">友方全体</option></select>
-              <input bind:value={skillModal.form.buffName} placeholder="Buff 名称（如 战吼）" class="inp" />
-              <select bind:value={skillModal.form.buffStat} class="inp"><option value="atk">攻击</option><option value="def">防御</option><option value="spd">速度</option>{#each STAT_NAMES as st}<option value={st}>{st}</option>{/each}</select>
-              <div class="grid grid-cols-2 gap-1"><input type="number" bind:value={skillModal.form.buffDelta} placeholder="数值" class="inp" /><input type="number" min="1" max="5" bind:value={skillModal.form.buffTurns} placeholder="回合" class="inp" /></div>
-            </div>
-          {/if}
-        </div>
-        <label class="col-span-2"><span class="text-slate-400">🎭 自定义效果（非空则施放时暂停战斗唤醒 DM 裁定）</span><input bind:value={skillModal.form.customEffect} placeholder="例如：震碎敌方武器或改变地形" class="inp mt-1" /></label>
-        <label class="col-span-2"><span class="text-slate-400">描述</span><input bind:value={skillModal.form.desc} class="inp mt-1" /></label>
-        <label class="col-span-2"><span class="text-slate-400">效果组合（JSON 数组；空表示使用经典流派规则）</span><textarea value={JSON.stringify(skillModal.form.effects || [], null, 2)} onchange={(e) => { try { skillModal.form.effects = JSON.parse(e.target.value); } catch { showToast('效果 JSON 无效，未保存本次修改'); } }} rows="3" class="inp mt-1 font-mono text-xs" placeholder={'[{"type":"shield","base":16}]'}></textarea></label>
-        <label class="col-span-2"><span class="text-slate-400">触发器（JSON 数组，onAllyAttack/onBreak/onCounter/onDotTick）</span><textarea value={JSON.stringify(skillModal.form.triggers || [], null, 2)} onchange={(e) => { try { skillModal.form.triggers = JSON.parse(e.target.value); } catch { showToast('触发器 JSON 无效'); } }} rows="2" class="inp mt-1 font-mono text-xs"></textarea></label>
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="font-bold text-sm text-slate-100">{skillModal.isNew ? '新增技能' : '编辑技能'}</h3>
+        <button type="button" onclick={() => (skillModal.open = false)} class="text-slate-400 hover:text-white">✕</button>
       </div>
+      <div class="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 text-[11px]">
+        <button type="button" onclick={() => (skillTab = 'basic')} class="py-1.5 rounded-lg font-medium transition {skillTab === 'basic' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'}">📋 基础数值</button>
+        <button type="button" onclick={() => (skillTab = 'special')} class="py-1.5 rounded-lg font-medium transition {skillTab === 'special' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'}">✨ 特效与Buff</button>
+        <button type="button" onclick={() => (skillTab = 'advanced')} class="py-1.5 rounded-lg font-medium transition {skillTab === 'advanced' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'}">⚙️ 高级JSON</button>
+      </div>
+
+      {#if skillTab === 'basic'}
+        <div class="grid grid-cols-2 gap-2">
+          <label class="col-span-2"><span class="text-slate-400">技能名</span><input bind:value={skillModal.form.name} class="inp mt-1" /></label>
+          <label><span class="text-slate-400">伤害属性</span><select bind:value={skillModal.form.damageType} class="inp mt-1">{#each rs.elements as el}<option value={el}>{el}</option>{/each}</select></label>
+          <label><span class="text-slate-400">缩放属性</span><select bind:value={skillModal.form.scalingStat} class="inp mt-1">{#each STAT_NAMES as st}<option value={st}>{st}</option>{/each}</select></label>
+          <label><span class="text-slate-400">范围</span><select bind:value={skillModal.form.scope} class="inp mt-1"><option value="single">敌方单体 (2.0×)</option><option value="splash">敌方扩散 (1.45+0.8×)</option><option value="aoe_enemies">敌方全体 (0.82×)</option><option value="bounce">敌方弹射 (5段随机)</option><option value="ally_single">友方单体</option><option value="aoe_allies">友方全体</option><option value="self">自身</option></select></label>
+          {#if rs.hasToughness}
+            <label><span class="text-slate-400">流派体系</span><select bind:value={skillModal.form.archetype} class="inp mt-1">{#each rs.archetypes as ar}<option value={ar}>{ar}</option>{/each}</select></label>
+          {:else}
+            <label><span class="text-slate-400">强度档位 (1~4)</span><input type="number" step="0.5" min="0.5" max="4" placeholder="留空则手动" bind:value={skillModal.form.powerTier} class="inp mt-1" /></label>
+          {/if}
+          <label><span class="text-slate-400">耗蓝 (MP)</span><input type="number" bind:value={skillModal.form.cost} class="inp mt-1" /></label>
+          <label><span class="text-slate-400">倍率</span><input type="number" step="0.1" bind:value={skillModal.form.mult} class="inp mt-1" /></label>
+          <label><span class="text-slate-400">行动值倍率</span><input type="number" min="0.8" max="1.6" step="0.1" bind:value={skillModal.form.actionCost} class="inp mt-1" /></label>
+          {#if rs.hasToughness}
+            <label><span class="text-slate-400">削韧值</span><input type="number" min="0" max="50" bind:value={skillModal.form.toughnessDmg} class="inp mt-1" /></label>
+          {:else}
+            <label><span class="text-slate-400">基础护盾值</span><input type="number" min="0" max="200" bind:value={skillModal.form.shieldVal} class="inp mt-1" /></label>
+          {/if}
+          <label class="col-span-2"><span class="text-slate-400">技能描述</span><input bind:value={skillModal.form.desc} class="inp mt-1" /></label>
+        </div>
+      {:else if skillTab === 'special'}
+        <div class="grid grid-cols-2 gap-2">
+          <label><span class="text-slate-400">🛡️ 基础护盾值</span><input type="number" min="0" max="200" bind:value={skillModal.form.shieldVal} class="inp mt-1" /></label>
+          <label><span class="text-slate-400">🧲 强制嘲讽</span><select bind:value={skillModal.form.tauntForce} class="inp mt-1"><option value="">无</option><option value="single">锁定单体 (2动)</option><option value="all">锁定全体 (2动)</option></select></label>
+          {#if skillModal.form.archetype === '反击'}
+            <label><span class="text-slate-400">⚔️ 反击次数上限</span><input type="number" min="1" max="6" bind:value={skillModal.form.counterCharges} class="inp mt-1" /></label>
+          {/if}
+          {#if skillModal.form.archetype === '召唤'}
+            <label><span class="text-slate-400">🤖 召唤物名称</span><input bind:value={skillModal.form.summonName} class="inp mt-1" /></label>
+            <label><span class="text-slate-400">召唤属性</span><select bind:value={skillModal.form.summonElement} class="inp mt-1">{#each rs.elements as el}<option value={el}>{el}</option>{/each}</select></label>
+          {/if}
+          <label><span class="text-slate-400">强度档位 (可选1~4)</span><input type="number" step="0.5" min="0.5" max="4" placeholder="留空则手动" bind:value={skillModal.form.powerTier} class="inp mt-1" /></label>
+          <label><span class="text-slate-400">拉条/推条 %</span><input type="number" step="5" min="-60" max="60" bind:value={skillModal.form.advancePct} class="inp mt-1" /></label>
+          <label class="col-span-2 flex items-center gap-2"><input type="checkbox" bind:checked={skillModal.form.applyDot} /><span>☠️ 附带 2 回合 DoT（重复施加时 1.15× 引爆）</span></label>
+          <div class="col-span-2 rounded-lg border border-slate-800 bg-slate-950/60 p-2 space-y-1.5">
+            <label class="flex items-center gap-2 font-medium text-emerald-300"><input type="checkbox" bind:checked={skillModal.form.buffEnabled} /><span>✨ 附带队友/自身 Buff</span></label>
+            {#if skillModal.form.buffEnabled}
+              <div class="grid grid-cols-2 gap-1.5">
+                <select bind:value={skillModal.form.buffTarget} class="inp"><option value="self">自身</option><option value="ally_single">友方单体</option><option value="aoe_allies">友方全体</option></select>
+                <input bind:value={skillModal.form.buffName} placeholder="Buff 名称（如 战吼）" class="inp" />
+                <select bind:value={skillModal.form.buffStat} class="inp"><option value="atk">攻击</option><option value="def">防御</option><option value="spd">速度</option>{#each STAT_NAMES as st}<option value={st}>{st}</option>{/each}</select>
+                <div class="grid grid-cols-2 gap-1"><input type="number" bind:value={skillModal.form.buffDelta} placeholder="数值" class="inp" /><input type="number" min="1" max="5" bind:value={skillModal.form.buffTurns} placeholder="回合" class="inp" /></div>
+              </div>
+            {/if}
+          </div>
+          <label class="col-span-2"><span class="text-slate-400">🎭 自定义效果（非空则施放时暂停战斗唤醒 DM 裁定）</span><input bind:value={skillModal.form.customEffect} placeholder="例如：震碎敌方武器或改变地形" class="inp mt-1" /></label>
+        </div>
+      {:else}
+        <div class="space-y-2">
+          <label class="block"><span class="text-slate-400">效果组合（JSON 数组；空表示使用经典流派规则）</span><textarea value={JSON.stringify(skillModal.form.effects || [], null, 2)} onchange={(e) => { try { skillModal.form.effects = JSON.parse(e.target.value); } catch { showToast('效果 JSON 无效，未保存本次修改'); } }} rows="4" class="inp mt-1 font-mono text-xs" placeholder={'[{"type":"shield","base":16}]'}></textarea></label>
+          <label class="block"><span class="text-slate-400">触发器（JSON 数组，onAllyAttack/onBreak/onCounter/onDotTick）</span><textarea value={JSON.stringify(skillModal.form.triggers || [], null, 2)} onchange={(e) => { try { skillModal.form.triggers = JSON.parse(e.target.value); } catch { showToast('触发器 JSON 无效'); } }} rows="3" class="inp mt-1 font-mono text-xs"></textarea></label>
+        </div>
+      {/if}
+
       <div class="flex justify-end gap-2 pt-2"><button onclick={() => (skillModal.open = false)} class="px-3 py-1.5 rounded-lg bg-slate-800">取消</button><button onclick={saveSkill} class="px-4 py-1.5 rounded-lg bg-indigo-600 text-white font-bold">保存</button></div>
     </div>
   </div>

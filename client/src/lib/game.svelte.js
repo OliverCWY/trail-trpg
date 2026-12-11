@@ -233,7 +233,36 @@ export async function connectSSE() {
   source.addEventListener('presence', (ev) => {
     try { const d = JSON.parse(ev.data); app.presenceMap = d.presence || {}; app.dmBusy = Boolean(d.dmBusy); app.dmBusyBy = d.dmBusyBy || ''; } catch {}
   });
-  source.addEventListener('members', (ev) => { try { app.roomMembers = JSON.parse(ev.data); } catch {} });
+  async function syncRoleChange(nextIsHost) {
+    if (Boolean(nextIsHost) === Boolean(app.isHost)) return;
+    app.isHost = Boolean(nextIsHost);
+    app.joinStatus = app.isHost ? 'host' : 'member';
+    showToast(app.isHost ? '👑 权限已同步：你现在是房间管理员！' : 'ℹ️ 权限已同步：你已调整为普通成员');
+    if (app.isHost) {
+      try {
+        const [aiRes, stRes] = await Promise.all([
+          fetch('/api/ai/config', { headers: apiHeaders() }),
+          fetch('/api/state', { headers: apiHeaders() })
+        ]);
+        if (aiRes.ok) app.hostAiStatus = await aiRes.json();
+        if (stRes.ok) { const d = await stRes.json(); if (d.state) replaceState(d.state); }
+      } catch {}
+    }
+  }
+  source.addEventListener('role_changed', (ev) => {
+    try {
+      const d = JSON.parse(ev.data);
+      if (!d.sessionId || d.sessionId === app.sessionId) syncRoleChange(Boolean(d.isHost || d.role === 'host'));
+    } catch {}
+  });
+  source.addEventListener('members', (ev) => {
+    try {
+      const m = JSON.parse(ev.data);
+      app.roomMembers = m;
+      const me = (m?.approved || []).find(x => x.id === app.sessionId);
+      if (me) syncRoleChange(me.role === 'host');
+    } catch {}
+  });
   source.addEventListener('busy', (ev) => { try { const d = JSON.parse(ev.data); app.dmBusy = Boolean(d.dmBusy ?? d.busy); app.dmBusyBy = d.dmBusyBy || d.by || ''; } catch {} });
   source.addEventListener('update_available', (ev) => { try { app.updateInfo = JSON.parse(ev.data); } catch {} });
   source.addEventListener('dm_stream', (ev) => {

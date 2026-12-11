@@ -22,7 +22,7 @@ export function transitionWorld(state, world, keepPlayers = true) {
   next.rulesetId = rs.id;
   next.ruleModules = { ...next.ruleModules, elements: rs.id, reaction: rs.hasReactions ? 'genshin_reaction' : 'none', toughness: rs.hasToughness ? 'hsr_break' : 'none', ...structuredClone(world.ruleModules || {}) };
   next.mods = [...(world.mods || [])];
-  next.world = { id: world.id, title: world.title, lore: world.lore || '', worldBible: world.worldBible || '', opening: world.opening || '' };
+  next.world = { id: world.id, title: world.title, lore: world.lore || '', worldBible: world.worldBible || '', opening: world.opening || '', startHour: world.startHour ?? 8 };
   next.resources = structuredClone(world.resources || rs.defaultResources);
   next.nodes = nodes;
   next.location = nodes[0].id; next.selectedNodeId = nodes[0].id;

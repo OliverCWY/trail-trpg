@@ -6,6 +6,7 @@ export const WORLD_PRESETS = {
   teyvat_mondstadt: {
     id: 'teyvat_mondstadt',
     builtin: true,
+    startHour: 9,
     rulesetId: 'genshin_reaction',
     btnLabel: '🍃 提瓦特·蒙德',
     title: '提瓦特 · 风起旧碑（同人跑团）',
@@ -31,7 +32,7 @@ export const WORLD_PRESETS = {
         buffs: [], proficiency: {},
         skills: [
           { id: 'gsk1', name: '炽炎重斩', cost: 7, mult: 1.5, actionCost: 1.1, damageType: '火', scalingStat: '力量', scope: 'single', tauntForce: '', desc: '以力量驱动烈焰劈砍单体，附着火元素。' },
-          { id: 'gsk2', name: '骑士喝令', cost: 6, mult: 0, actionCost: 0.9, damageType: '岩', scalingStat: '魅力', scope: 'self', tauntForce: 'all', desc: '高举剑盾，强制敌方全体下 2 次行动锁定自己。' }
+          { id: 'gsk2', name: '骑士喝令', cost: 6, mult: 0, actionCost: 0.9, damageType: '岩', scalingStat: '魅力', scope: 'self', tauntForce: 'all', shieldVal: 18, desc: '获得 18+魅力×2 岩护盾，强制敌方全体下 2 次行动锁定自己。' }
         ],
         items: [
           { id: 'git1', name: '西风制式长剑', slots: 2, type: 'gear', slotType: 'weapon', equipped: true, locked: false, mods: { atk: 3, '力量': 1 }, note: '骑士团制式佩剑' },
@@ -68,6 +69,7 @@ export const WORLD_PRESETS = {
   hsr_frostbell: {
     id: 'hsr_frostbell',
     builtin: true,
+    startHour: 8,
     rulesetId: 'hsr_combat',
     btnLabel: '🚂 星铁·霜钟站',
     title: '星穹列车 · 霜钟中继站（同人跑团）',
@@ -93,8 +95,8 @@ export const WORLD_PRESETS = {
         buffs: [], proficiency: {},
         skills: [
           { id: 'srk1', name: '破韧重锤', cost: 7, mult: 1.45, actionCost: 1.1, damageType: '物理', scalingStat: '力量', scope: 'single', archetype: '击破', toughnessDmg: 40, tauntForce: '', desc: '高额削韧（40韧），击破后触发裂伤与超击破。' },
-          { id: 'srk2', name: '琥珀壁垒', cost: 6, mult: 0, actionCost: 0.9, damageType: '火', scalingStat: '魅力', scope: 'self', archetype: '直伤', tauntForce: 'all', desc: '获得高额存护护盾，强制敌方全体下 2 次行动攻击自己。' },
-          { id: 'srk3', name: '战术反击架势', cost: 6, mult: 0, actionCost: 0.9, damageType: '物理', scalingStat: '力量', scope: 'self', archetype: '反击', toughnessDmg: 15, tauntForce: '', desc: '进入反击架势并获得护盾与高仇恨；2 回合内受击或闪避时零 AV 自动反击敌人。' }
+          { id: 'srk2', name: '琥珀壁垒', cost: 6, mult: 0, actionCost: 0.9, damageType: '火', scalingStat: '魅力', scope: 'self', archetype: '直伤', tauntForce: 'all', shieldVal: 20, desc: '获得 20+魅力×2 存护护盾，强制敌方全体下 2 次行动攻击自己。' },
+          { id: 'srk3', name: '战术反击架势', cost: 6, mult: 0, actionCost: 0.9, damageType: '物理', scalingStat: '力量', scope: 'self', archetype: '反击', toughnessDmg: 15, tauntForce: '', counterCharges: 2, desc: '进入反击架势并获得护盾与高仇恨；2 回合内受击或闪避时零 AV 自动反击（最多触发 2 次）。' }
         ],
         items: [
           { id: 'srit1', name: '存护相位重锤', slots: 2, type: 'gear', slotType: 'weapon', equipped: true, locked: false, mods: { atk: 3, '力量': 1 }, note: '破韧专用重锤' },
@@ -130,6 +132,7 @@ export const WORLD_PRESETS = {
   fantasy: {
     id: 'fantasy',
     builtin: true,
+    startHour: 10,
     rulesetId: 'classic_trpg',
     btnLabel: '🏰 奇幻秘境',
     title: '星穹旅途 · 溪谷秘境',
@@ -151,7 +154,7 @@ export const WORLD_PRESETS = {
         buffs: [], proficiency: {},
         skills: [
           { id: 'sk1', name: '余烬重斩', cost: 7, mult: 1.5, actionCost: 1.1, damageType: '火', scalingStat: '力量', scope: 'single', tauntForce: '', desc: '引燃剑锋劈砍单体敌人，附着火元素。' },
-          { id: 'sk1b', name: '盾墙喝令', cost: 6, mult: 0, actionCost: 0.9, damageType: '岩', scalingStat: '魅力', scope: 'self', tauntForce: 'all', desc: '筑起岩盾并强制全体敌人下 2 次行动只能攻击自己。' }
+          { id: 'sk1b', name: '盾墙喝令', cost: 6, mult: 0, actionCost: 0.9, damageType: '岩', scalingStat: '魅力', scope: 'self', tauntForce: 'all', shieldVal: 18, desc: '筑起 18+魅力×2 岩盾，强制全体敌人下 2 次行动只能攻击自己。' }
         ],
         items: [
           { id: 'it1', name: '精钢长剑', slots: 2, type: 'gear', slotType: 'weapon', equipped: true, locked: false, mods: { atk: 3, '力量': 1 }, note: '近战主力武器' },
@@ -186,6 +189,7 @@ export const WORLD_PRESETS = {
   cyberpunk: {
     id: 'cyberpunk',
     builtin: true,
+    startHour: 2,
     rulesetId: 'classic_trpg',
     btnLabel: '🌃 赛博朋克',
     title: '霓虹雨夜 · 第九区潜行',
@@ -195,7 +199,7 @@ export const WORLD_PRESETS = {
     chronicle: '第九区酸雨夜，佣兵小队接下了寻找失联巨企运输车的委托。',
     scratchpad: '【暗线】货物是觉醒的逃亡 AI 核心，巨企清道夫小队 8 小时后抵达高架。',
     resources: { '信用点': 1200, '街头声望': 1, '通缉度': 0, '时间(小时)': 0 },
-    timedEvents: [{ id: 'te_cp1', triggerHour: 8, title: '巨企清道夫抵达', desc: '8 小时后荒坂清道夫将封锁废弃高架桥。', triggered: false }],
+    timedEvents: [{ id: 'te_cp1', triggerHour: 6, title: '巨企清道夫抵达', desc: '6 小时后（天亮 08:00）荒坂清道夫将封锁废弃高架桥。', triggered: false }],
     defaultPlayers: [
       {
         id: 'cp1', name: '佣兵 · 零号', role: '重甲改造人', avatar: '🦾', bio: '退役企业安保，正面抗伤与强制嘲讽。',
@@ -229,7 +233,7 @@ export const WORLD_PRESETS = {
     ]
   },
   xianxia_qingyun: {
-    id: 'xianxia_qingyun', builtin: true, btnLabel: '🗡️', category: '修仙', title: '修仙 · 青云试剑', rulesetId: 'xianxia_cultivation',
+    id: 'xianxia_qingyun', builtin: true, startHour: 17, btnLabel: '🗡️', category: '修仙', title: '修仙 · 青云试剑', rulesetId: 'xianxia_cultivation',
     mods: [],
     lore: '灵气复苏的青云外门试剑大会在即，后山寒潭妖雾涌动。五行灵根同源于天地七元素（金≡雷、木≡草、土≡岩、水、火），既可相生护脉，亦可相克引爆反应。',
     worldBible: '### 世界圣经（DM 机密）\n1. 掌门闭关实则镇压锁妖塔裂隙。\n2. 五行同源映射：金=雷、木=草、土=岩、水=水、火=火，所有元素反应直接互通。\n3. 敌人数量上限 4 名，优先安排 1 名精英妖兽或 2~3 名炼气散修。',
@@ -237,7 +241,7 @@ export const WORLD_PRESETS = {
     chronicle: '初入青云外门，试剑前夕后山异动。',
     scratchpad: '可先安排 2 只妖狼或 1 名魔修探子试探小队五行连携。',
     resources: { 灵石: 80, 丹药: 4, 宗门声望: 10, '时间(小时)': 0 },
-    timedEvents: [{ id: 'te_xx1', triggerHour: 6, title: '子时妖潮涌动', desc: '寒潭封印松动，后山妖气大盛。', triggered: false }],
+    timedEvents: [{ id: 'te_xx1', triggerHour: 6, title: '子时妖潮涌动', desc: '6 小时后（23:00 子时）寒潭封印松动，后山妖气大盛。', triggered: false }],
     nodes: [
       { id: 'xx1', name: '青云广场', icon: '⛰️', x: 110, y: 140, safe: true, danger: 1, desc: '外门弟子切磋与交易灵石的玉石广场。', secret: '执法长老暗中观察有潜力的双灵根弟子。', notes: [], terrainChanges: [], links: ['xx2', 'xx3'] },
       { id: 'xx2', name: '灵草药园', icon: '🌿', x: 300, y: 80, safe: false, danger: 2, desc: '灵气浓郁的梯田药圃，几株千年木灵芝被啃食。', secret: '药园地下埋着半块雷纹残玉。', notes: [], terrainChanges: [], links: ['xx1', 'xx4'] },
@@ -273,7 +277,7 @@ export const WORLD_PRESETS = {
     ]
   },
   cthulhu_mistport: {
-    id: 'cthulhu_mistport', builtin: true, btnLabel: '🐙', category: '悬疑', title: '克系 · 迷雾港', rulesetId: 'cthulhu_d100',
+    id: 'cthulhu_mistport', builtin: true, startHour: 18, btnLabel: '🐙', category: '悬疑', title: '克系 · 迷雾港', rulesetId: 'cthulhu_d100',
     mods: ['sanity_stress', 'private_clues'],
     lore: '1926 年冬，偏僻的迷雾港连日大雾，渔船打捞出一尊刻满非欧几里得浮雕的青铜钟。所有检定采用 d100 百分骰，直面不可名状的真相将急剧推高压力值。',
     worldBible: '### 世界圣经（DM 机密）\n1. 镇长与灯塔守望者已秘密结社，准备在满月潮汐敲响青铜钟。\n2. 严禁高频率刷怪！敌人上限 3 名，主打调查推理、私密线索与高危遭遇。\n3. 检定使用 d100（1~5大成功，96~100大失败）。',
@@ -281,7 +285,7 @@ export const WORLD_PRESETS = {
     chronicle: '受匿名电报委托，深夜抵达迷雾港。',
     scratchpad: '可用 players.<id>.privateClues 分别给两名调查员发不同视角线索。',
     resources: { 英镑: 60, 线索点: 2, '时间(小时)': 0 },
-    timedEvents: [{ id: 'te_coc1', triggerHour: 8, title: '满月大潮', desc: '海水倒灌码头，青铜钟开始自鸣。', triggered: false }],
+    timedEvents: [{ id: 'te_coc1', triggerHour: 6, title: '满月大潮', desc: '6 小时后（00:00 午夜）海水倒灌码头，青铜钟开始自鸣。', triggered: false }],
     nodes: [
       { id: 'coc1', name: '雾港旅馆', icon: '🏨', x: 110, y: 150, safe: true, danger: 1, desc: '壁炉微暖的旧旅馆，老板娘眼神闪烁。', secret: '二楼 204 室藏有失踪记者的底片。', notes: [], terrainChanges: [], links: ['coc2', 'coc3'] },
       { id: 'coc2', name: '渔业档案室', icon: '📜', x: 300, y: 80, safe: false, danger: 2, desc: '堆满发霉航海日志与百年潮汐表的市政厅偏楼。', secret: '1884 年的日志记载了上一次沉船祭祀。', notes: [], terrainChanges: [], links: ['coc1', 'coc4'] },
@@ -317,7 +321,7 @@ export const WORLD_PRESETS = {
     ]
   },
   dos2_fortjoy: {
-    id: 'dos2_fortjoy', builtin: true, btnLabel: '🦎', category: '奇幻', title: '神界 · 欢乐堡', rulesetId: 'dos2_tactics',
+    id: 'dos2_fortjoy', builtin: true, startHour: 10, btnLabel: '🦎', category: '奇幻', title: '神界 · 欢乐堡', rulesetId: 'dos2_tactics',
     mods: ['dos2_surfaces'],
     lore: '流放秘源术士的孤岛要塞「欢乐堡」。战场采用物理护甲/魔法护甲双轨制，并支持 3 站位（近身/远处/掩体）地表元素交互：燃油+火→火海爆炸、水洼+雷→通电麻痹、水洼+冰→冰面滑倒！',
     worldBible: '### 世界圣经（DM 机密）\n1. 净源导师们用项圈压制秘源力，地下竞技场与下水道藏着越狱通道。\n2. 充分利用双甲（physArmor/magicArmor）与 3 站位地表（combat.surfaces）做战术博弈！\n3. 敌人数量上限 5 名。',
@@ -385,7 +389,7 @@ export function createDefaultCampaign(presetKey = 'teyvat_mondstadt') {
     version: 1,
     rulesetId: rs.id, ruleModules: { elements: rs.id, reaction: rs.hasToughness ? 'none' : 'genshin_reaction', toughness: rs.hasToughness ? 'hsr_break' : 'none', turnMode: 'av' },
     mods: [...(p.mods || [])], sceneSerial: 0, quests: [], clocks: [],
-    world: { id: p.id, title: p.title, lore: p.lore, worldBible: p.worldBible || '', opening: p.opening },
+    world: { id: p.id, title: p.title, lore: p.lore, worldBible: p.worldBible || '', opening: p.opening, startHour: p.startHour ?? 8 },
     resources: { ...(p.resources || rs.defaultResources) },
     timedEvents: JSON.parse(JSON.stringify(p.timedEvents || [])),
     pendingEvents: [],

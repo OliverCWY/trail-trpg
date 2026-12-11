@@ -68,16 +68,34 @@
     showToast('📥 已导出脱敏诊断 JSON');
     showExport = false;
   }
+  const SCROLL_KEY = 'trail_story_scroll_top';
   let visibleLimit = $state(50);
   let nearBottom = $state(true);
-  function onScroll() { if (scrollBox) nearBottom = scrollBox.scrollHeight - scrollBox.scrollTop - scrollBox.clientHeight < 120; }
+  let scrollRestored = false;
+  let prevLastId = '';
+  let prevLastLen = 0;
+  let localSceneLoot = $derived((app.state.sceneLoot || []).filter(lt => !lt.nodeId || lt.nodeId === app.state.location));
+
+  function onScroll() {
+    if (!scrollBox) return;
+    nearBottom = scrollBox.scrollHeight - scrollBox.scrollTop - scrollBox.clientHeight < 120;
+    try { sessionStorage.setItem(SCROLL_KEY, String(Math.round(scrollBox.scrollTop))); } catch {}
+  }
 
   let currentPlayerName = $derived(app.state.players.find(p => p.id === app.activePlayerId)?.name || '冒险者');
   let stagedCount = $derived(Object.keys(app.state.stagedActions || {}).length);
   let hiddenCount = $derived(Math.max(0, app.state.storyLog.length - visibleLimit));
   let visibleMessages = $derived(app.state.storyLog.slice(-visibleLimit));
 
-  function renderSafeMd(text) { return DOMPurify.sanitize(marked.parse(String(text || ''))); }
+  const mdCache = new Map();
+  function renderSafeMd(text) {
+    const key = String(text || '');
+    if (mdCache.has(key)) return mdCache.get(key);
+    const html = DOMPurify.sanitize(marked.parse(key));
+    if (mdCache.size > 300) mdCache.clear();
+    mdCache.set(key, html);
+    return html;
+  }
   function msgClass(type) {
     if (type === 'dm') return 'bg-slate-900/95 border-indigo-500/30 text-slate-100';
     if (type === 'player') return 'bg-indigo-950/40 border-indigo-500/40 text-indigo-100';
@@ -91,10 +109,45 @@
     const ok = await dispatchAction('stage_action', { playerId: app.activePlayerId, text: txt });
     if (ok && draftText === txt) draftText = '';
   }
+  async function handleWithdrawStage(playerId) {
+    const prevText = app.state.stagedActions?.[playerId]?.text || '';
+    if (!draftText.trim() && prevText) draftText = prevText;
+    await dispatchAction('withdraw_stage', { playerId });
+  }
+
   $effect(() => {
-    const _len = app.state.storyLog.length;
-    const _last = app.state.storyLog[_len - 1]?.text;
-    if (scrollBox && nearBottom) queueMicrotask(() => { scrollBox.scrollTop = scrollBox.scrollHeight; });
+    const log = app.state.storyLog || [];
+    const lastMsg = log[log.length - 1];
+    const lastId = lastMsg?.id || '';
+    const lastLen = String(lastMsg?.text || '').length;
+    if (!scrollBox) return;
+    if (!scrollRestored && log.length > 0) {
+      scrollRestored = true;
+      prevLastId = lastId;
+      prevLastLen = lastLen;
+      queueMicrotask(() => {
+        if (!scrollBox) return;
+        let saved = null;
+        try {
+          const raw = sessionStorage.getItem(SCROLL_KEY);
+          if (raw !== null && raw !== '') saved = Number(raw);
+        } catch {}
+        if (saved !== null && Number.isFinite(saved) && saved >= 0) {
+          scrollBox.scrollTop = saved;
+          nearBottom = scrollBox.scrollHeight - scrollBox.scrollTop - scrollBox.clientHeight < 120;
+        } else {
+          scrollBox.scrollTop = scrollBox.scrollHeight;
+          nearBottom = true;
+        }
+      });
+      return;
+    }
+    const isNewOrStreaming = lastId !== prevLastId || (String(lastId).startsWith('stream_') && lastLen !== prevLastLen);
+    prevLastId = lastId;
+    prevLastLen = lastLen;
+    if (isNewOrStreaming && nearBottom) {
+      queueMicrotask(() => { if (scrollBox) scrollBox.scrollTop = scrollBox.scrollHeight; });
+    }
   });
 </script>
 
@@ -183,6 +236,22 @@
     </div>
   {/if}
 
+  {#if localSceneLoot.length}
+    <div class="px-3 py-1.5 border-t border-amber-500/35 bg-amber-950/25 text-xs space-y-1">
+      <div class="flex items-center justify-between gap-2 text-[11px] text-amber-300 font-semibold">
+        <span>🎁 当前环境掉落物 ({localSceneLoot.length})</span>
+        <span class="text-[10px] text-amber-200/70">点击由【{currentPlayerName}】拾取</span>
+      </div>
+      <div class="flex flex-wrap gap-1.5">
+        {#each localSceneLoot as lt (lt.id)}
+          <button type="button" onclick={() => dispatchAction('pickup_loot', { lootId: lt.id, playerId: app.activePlayerId })} title={lt.note || '点击拾取到背包'} class="px-2 py-0.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-[11px] text-amber-100 transition">
+            🎒 {lt.name}{#if lt.slots} <span class="opacity-75">({lt.slots}格)</span>{/if}
+          </button>
+        {/each}
+      </div>
+    </div>
+  {/if}
+
   {#if app.state.pendingEvents?.length}
     <div class="px-3 py-1.5 border-t border-violet-500/30 bg-violet-950/30 text-[11px] text-violet-200 truncate">🔔 已收集 {app.state.pendingEvents.length} 条待处理事件（下次发给 DM 时统筹结算）</div>
   {/if}
@@ -220,7 +289,7 @@
           <div class="flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11px] {app.state.stagedActions?.[p.id] ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200' : 'bg-slate-950 border-slate-800 text-slate-400'}">
             <span>{p.avatar} {p.name}:</span>
             <span class="max-w-[140px] truncate font-medium">{app.state.stagedActions?.[p.id]?.text || '思考中…'}</span>
-            {#if app.state.stagedActions?.[p.id] && p.id === app.activePlayerId}<button onclick={() => dispatchAction('withdraw_stage', { playerId: p.id })} class="text-rose-400">✕</button>{/if}
+            {#if app.state.stagedActions?.[p.id] && p.id === app.activePlayerId}<button onclick={() => handleWithdrawStage(p.id)} title="撤回暂存（输入框为空时自动回填）" class="text-rose-400 hover:text-rose-300">✕</button>{/if}
           </div>
         {/each}
       </div>
